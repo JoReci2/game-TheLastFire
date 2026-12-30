@@ -214,6 +214,9 @@ func test_active_specialties() -> void:
 	check(p.toggle("marchand"), false, "clan complet")
 	check(p.toggle("rempart"), false, "spécialité verrouillée")
 	p.toggle("archer")
+	check(p.level, AiPlayer.Level.EASY, "niveau Facile par défaut")
+	p.set_level(AiPlayer.Level.HARD)
+	check(Progress.new(path).level, AiPlayer.Level.HARD, "niveau relu")
 	check(p.toggle("marchand"), true, "échange de spécialité")
 	check(Progress.new(path).active, ["guerrier", "druide", "marchand"] as Array[String], "choix relu")
 	FileAccess.open(path, FileAccess.WRITE).store_string('{"version": 1, "unlocked": ["archer", "espion"], "pending": 1, "played": 4, "won": 3}')
@@ -292,7 +295,7 @@ func test_full_matches() -> void:
 		var draw := RandomNumberGenerator.new()
 		draw.seed = s
 		var m := MatchState.new(s, [Progress.random_loadout(level, draw), Progress.random_loadout(level, draw)])
-		var ais := [AiPlayer.new(0, s), AiPlayer.new(1, s + 1000)]
+		var ais := [AiPlayer.new(0, s, s % 3), AiPlayer.new(1, s + 1000, (s / 3) % 3)]
 		var steps := 0
 		while m.phase != MatchState.Phase.OVER and steps < 500:
 			steps += 1

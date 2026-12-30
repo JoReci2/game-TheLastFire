@@ -121,7 +121,7 @@ func start_match(with_clock: bool) -> void:
 	var draw := RandomNumberGenerator.new()
 	draw.randomize()
 	game = MatchState.new(-1, [progress.active, Progress.random_loadout(progress.active.size(), draw)])
-	ai = AiPlayer.new(FOE)
+	ai = AiPlayer.new(FOE, -1, progress.level)
 	_begin_buy()
 
 
@@ -257,7 +257,7 @@ func _bar(side: int, pos: Vector2, details: String) -> void:
 	var bar := PlayerBar.new()
 	bar.position = pos
 	bar.size = Vector2(960, 42)
-	bar.player_name = "Vous" if side == ME else "Adversaire"
+	bar.player_name = "Vous" if side == ME else "Ordi, %s" % AiPlayer.LEVELS[progress.level].name.to_lower()
 	bar.wins = p.wins
 	bar.embers = p.embers
 	bar.details = details
@@ -306,11 +306,24 @@ func show_menu() -> void:
 	var sub := _label("Quatre clans, une dernière flamme.", Vector2(0, 344), 18, MUTED)
 	sub.size.x = 1280
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_button("Jouer contre l'ordinateur", Rect2(490, 398, 300, 50), start_match.bind(true), true)
-	_button("Jouer sans chrono", Rect2(490, 458, 300, 46), start_match.bind(false))
-	_button("Comment jouer", Rect2(490, 570, 300, 46), show_rules)
-	_button("Mes clans" if progress.pending == 0 else "Mes clans : %d à débloquer" % progress.pending, Rect2(490, 514, 300, 46), show_clans)
-	_button("Quitter", Rect2(490, 626, 300, 46), func() -> void: get_tree().quit())
+	_button("Jouer contre l'ordinateur", Rect2(490, 386, 300, 48), start_match.bind(true), true)
+	for level: int in AiPlayer.LEVELS:
+		var choice := _button(AiPlayer.LEVELS[level].name, Rect2(490 + level * 102, 442, 96, 40), _choose_level.bind(level))
+		if level == progress.level:
+			var box: StyleBoxFlat = theme.get_stylebox("normal", "Button").duplicate()
+			box.border_color = GOLD
+			box.set_border_width_all(2)
+			choice.add_theme_stylebox_override("normal", box)
+			choice.add_theme_color_override("font_color", GOLD)
+	_button("Jouer sans chrono", Rect2(490, 500, 300, 42), start_match.bind(false))
+	_button("Comment jouer", Rect2(490, 600, 300, 42), show_rules)
+	_button("Mes clans" if progress.pending == 0 else "Mes clans : %d à débloquer" % progress.pending, Rect2(490, 550, 300, 42), show_clans)
+	_button("Quitter", Rect2(490, 650, 300, 42), func() -> void: get_tree().quit())
+
+
+func _choose_level(level: int) -> void:
+	progress.set_level(level)
+	show_menu()
 
 
 func show_rules() -> void:
@@ -559,6 +572,8 @@ func _show_result() -> void:
 			return
 		if progress.remaining() > 0:
 			_label("Gagnez un match pour débloquer une spécialité.", Vector2(36, 156), 18, Color("e3d6ca"), 528, panel)
+		if not won and progress.level > AiPlayer.Level.EASY:
+			_label("Trop difficile ? Vous pouvez baisser le niveau dans le menu.", Vector2(36, 216), 16, MUTED, 528, panel)
 		_button("Rejouer", Rect2(36, 330, 250, 54), start_match.bind(timed), true, panel)
 		_button("Menu", Rect2(306, 330, 160, 54), show_menu, false, panel)
 		return

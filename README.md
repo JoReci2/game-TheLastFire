@@ -22,6 +22,12 @@ Mesurer l'équilibre d'une spécialité, ou d'un nombre de spécialités, contre
 godot --headless -s res://tests/balance.gd -- 1000 archer druide 8
 ```
 
+Mesurer la difficulté : 600 matchs d'un joueur occasionnel simulé contre le niveau Facile (0), sans spécialité (0) :
+
+```sh
+godot --headless -s res://tests/difficulty.gd -- 600 0 0
+```
+
 ## Exporter l'application Mac
 
 ```sh
