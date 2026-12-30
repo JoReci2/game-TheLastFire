@@ -1,7 +1,7 @@
 # TheLastFire
 
 Jeu de cartes 1v1 inspiré du Gwent, avec une économie entre les manches inspirée de Counter-Strike et Valorant.
-Cette première version se joue sur Mac contre l'ordinateur.
+Quatre races, et une spécialité à débloquer à chaque match gagné. Cette première version se joue sur Mac contre l'ordinateur.
 
 ## Lancer le jeu
 
@@ -14,6 +14,12 @@ godot --headless --import
 godot --headless -s res://tests/run_tests.gd   # règles et 200 matchs IA contre IA
 godot --headless -s res://tests/idle_match.gd  # les chronos terminent un match sans joueur
 godot -s res://tests/ui_smoke.gd               # un match entier à la souris dans l'interface
+```
+
+Mesurer l'équilibre d'une spécialité, ou d'un nombre de spécialités, contre un paquet de base :
+
+```sh
+godot --headless -s res://tests/balance.gd -- 1000 archer druide 8
 ```
 
 ## Exporter l'application Mac
@@ -29,4 +35,5 @@ lancement, macOS la bloque. Il faut alors l'autoriser dans Réglages Système > 
 
 - `scripts/core/` : règles, cartes et adversaire, sans affichage. Équilibrer une carte : `card_db.gd`. Équilibrer
   l'économie et les chronos : constantes de `match_state.gd`.
+- `scripts/core/progress.gd` : spécialités débloquées, sauvegardées d'un match à l'autre.
 - `scripts/ui/` : écrans et dessin des cartes (visuels provisoires).

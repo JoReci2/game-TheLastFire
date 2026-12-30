@@ -47,4 +47,4 @@ func _draw() -> void:
 	draw_string(font, Vector2(12, 28), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("b8a99d"))
 	draw_string(font, Vector2(12, 62), str(total), HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color("fff3e4"))
 	if frozen:
-		draw_string(font, Vector2(12, 82), "Givre", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("7fc4ee"))
+		draw_string(font, Vector2(12, 82), "Gelée", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("7fc4ee"))

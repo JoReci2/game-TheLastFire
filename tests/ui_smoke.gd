@@ -12,6 +12,8 @@ func _initialize() -> void:
 	shots = args[0] if args.size() > 0 else ""
 	seed(4)
 	main = load("res://scenes/main.tscn").instantiate()
+	main.progress = Progress.new("user://test_ui.json")
+	main.progress.reset()
 	root.add_child(main)
 	run()
 
@@ -56,12 +58,31 @@ func press(text: String) -> void:
 	await click(buttons[0])
 
 
+func press_starting(text: String) -> void:
+	var buttons := find(Button, func(b: Button) -> bool: return b.text.begins_with(text))
+	await click(buttons[0])
+
+
 func run() -> void:
 	await wait(10)
 	await shot("1_menu")
 	await press("Comment jouer")
 	await shot("2_regles")
 	await press("Retour")
+	# Un match gagné : on débloque l'Archer depuis l'écran des clans, puis on joue avec tout.
+	main.progress.record_match(true)
+	await press_starting("Mes clans")
+	await shot("2_clans")
+	var locks := find(Button, func(b: Button) -> bool: return b.text == "Débloquer")
+	await click(locks[1])
+	if main.progress.unlocked != (["archer"] as Array[String]):
+		printerr("Déblocage incorrect : ", main.progress.unlocked)
+		quit(1)
+		return
+	for id in ["sentinelle", "druide", "etendard", "guerrier"]:
+		main.progress.record_match(true)
+		main.progress.unlock(id)
+	await press("Menu")
 	await press("Jouer contre l'ordinateur")
 	Engine.time_scale = 4.0
 	var steps := 0
@@ -104,6 +125,9 @@ func run() -> void:
 				if main.game.phase == MatchState.Phase.RESULT:
 					await press("Manche suivante")
 	await shot("6_fin")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_ui.json"))
 	var ok: bool = main.game.phase == MatchState.Phase.OVER
 	print("Interface : match %s en %d manches" % ["terminé" if ok else "BLOQUÉ", main.game.round_number])
+	main.show_clans()
+	await shot("7_clans_fin")
 	quit(0 if ok else 1)

@@ -46,14 +46,16 @@ func choose_purchase(state: MatchState) -> Array[int]:
 
 ## Valeur d'une carte par rapport à la Recrue gratuite qu'elle remplace.
 func _buy_value(id: String) -> float:
+	var gain: float = CardDB.get_card(id).power - CardDB.get_card(CardDB.RECRUIT).power
 	match CardDB.effect(id):
-		"spy": return 3.0
-		"bond": return 5.0
-		"frost": return 6.0
+		"spy": return 2.0
+		"bond": return gain + 3.0
+		"frost": return gain + 3.0
 		"burn": return 8.0
-		"banner": return 6.0
-		"veteran": return 6.5
-	return CardDB.get_card(id).power - 2.0
+		"banner": return gain + 3.0
+		"snipe": return gain + 4.0
+		"veteran": return gain + 1.0
+	return gain
 
 
 ## Renvoie {"pass": true} ou {"index": int, "row": int}.
@@ -92,6 +94,10 @@ func choose_action(state: MatchState) -> Dictionary:
 		if CardDB.effect(p.hand[m.index]) == "spy":
 			return m
 	var useful := moves.filter(func(m: Dictionary) -> bool: return m.gain > 0)
+	# Il garde ses cartes à cible tant qu'aucune cible n'en vaut la peine.
+	var patient := useful.filter(func(m: Dictionary) -> bool: return m.gain >= _worthwhile_gain(p.hand[m.index]))
+	if not patient.is_empty():
+		useful = patient
 	if useful.is_empty():
 		return {"pass": true}
 	# Il commence par ses petites cartes, sans être totalement prévisible.
@@ -99,12 +105,18 @@ func choose_action(state: MatchState) -> Dictionary:
 	return useful[rng.randi_range(0, mini(2, useful.size() - 1))]
 
 
+func _worthwhile_gain(id: String) -> int:
+	match CardDB.effect(id):
+		"frost", "burn": return 8
+		"snipe": return CardDB.get_card(id).power + 2
+	return 1
+
+
 func _best_row(state: MatchState, index: int, lead: int) -> Dictionary:
 	var id := state.players[me].hand[index]
 	var best := {}
 	for row in [MatchState.FRONT, MatchState.BACK]:
 		var sim := state.preview()
-		sim.phase = MatchState.Phase.COMBAT
 		sim.turn = me
 		sim.players[me].hand = [id, CardDB.RECRUIT]
 		sim.play(me, 0, row)

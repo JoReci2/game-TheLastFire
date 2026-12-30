@@ -7,9 +7,10 @@ signal clicked
 const FULL := Vector2(128, 172)
 const SMALL := Vector2(74, 84)
 
+## Une couleur par race.
 const TINTS := {
-	"": Color("5b6b7d"), "spy": Color("6f5a8c"), "bond": Color("4d7a5f"), "veteran": Color("7d6a45"),
-	"banner": Color("a34a4a"), "hero": Color("c4933a"), "frost": Color("4a8fb5"), "burn": Color("d2542a"),
+	"": Color("6b6462"), "humain": Color("4f7396"), "nain": Color("b07a35"),
+	"elfe_bois": Color("4f8a56"), "elfe_noir": Color("80589c"),
 }
 
 var id := ""
@@ -51,7 +52,7 @@ func _gui_input(event: InputEvent) -> void:
 
 func _draw() -> void:
 	var card := CardDB.get_card(id)
-	var tint: Color = TINTS[card.effect]
+	var tint: Color = TINTS[card.race]
 	var font := get_theme_default_font()
 	var lift := -10.0 if selected and not compact else 0.0
 	var rect := Rect2(Vector2(0, lift), size)
@@ -69,7 +70,7 @@ func _draw() -> void:
 
 	var spell := CardDB.is_spell(id)
 	if compact:
-		_draw_icon(card.effect, Vector2(size.x / 2, 27), 13.0, tint.lightened(0.35))
+		_draw_icon(card.effect if card.effect != "" else id, Vector2(size.x / 2, 27), 13.0, tint.lightened(0.35))
 		var color := Color.WHITE
 		if power > card.power:
 			color = Color("8fe08a")
@@ -84,10 +85,10 @@ func _draw() -> void:
 	if show_cost:
 		draw_ember(self, Vector2(size.x - 34, 21 + lift), 8.0)
 		draw_string(font, Vector2(size.x - 23, 28 + lift), str(card.cost), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("ffc861"))
-	_draw_icon(card.effect, Vector2(size.x / 2, 60 + lift), 21.0, tint.lightened(0.35))
-	draw_string(font, Vector2(4, 104 + lift), card.name, HORIZONTAL_ALIGNMENT_CENTER, size.x - 8, _fit(font, card.name, 15, size.x - 8), Color("fff3e4"))
+	_draw_icon(card.effect if card.effect != "" else id, Vector2(size.x / 2, 55 + lift), 21.0, tint.lightened(0.35))
+	draw_string(font, Vector2(4, 97 + lift), card.name, HORIZONTAL_ALIGNMENT_CENTER, size.x - 8, _fit(font, card.name, 15, size.x - 8), Color("fff3e4"))
 	if card.text != "":
-		draw_multiline_string(font, Vector2(7, 121 + lift), card.text, HORIZONTAL_ALIGNMENT_CENTER, size.x - 14, 11, 4, Color("d8cbc0"))
+		draw_multiline_string(font, Vector2(7, 114 + lift), card.text, HORIZONTAL_ALIGNMENT_CENTER, size.x - 14, 11, 4, Color("d8cbc0"))
 	if disabled:
 		box.bg_color = Color(0.07, 0.055, 0.06, 0.6)
 		box.set_border_width_all(0)
@@ -124,6 +125,27 @@ func _draw_icon(effect: String, c: Vector2, r: float, color: Color) -> void:
 		"veteran":
 			draw_colored_polygon([c + Vector2(-r * 0.8, -r * 0.8), c + Vector2(r * 0.8, -r * 0.8), c + Vector2(r * 0.8, r * 0.1),
 				c + Vector2(0, r), c + Vector2(-r * 0.8, r * 0.1)], color)
+		"snipe":
+			draw_arc(c, r * 0.8, 0, TAU, 32, color, w, true)
+			for i in 4:
+				var d := Vector2.UP.rotated(i * PI / 2)
+				draw_line(c + d * r * 0.35, c + d * r * 1.1, color, w, true)
+		"nain":
+			draw_line(c + Vector2(-r * 0.6, r), c + Vector2(r * 0.35, -r * 0.8), color, w * 1.3, true)
+			draw_colored_polygon([c + Vector2(-r * 0.25, -r * 0.95), c + Vector2(r * 0.55, -r * 0.95), c + Vector2(r, -r * 0.1),
+				c + Vector2(r * 0.55, r * 0.3), c + Vector2(r * 0.15, -r * 0.35)], color)
+		"elfe_bois":
+			draw_colored_polygon([c + Vector2(0, -r), c + Vector2(r * 0.6, -r * 0.3), c + Vector2(r * 0.55, r * 0.35),
+				c + Vector2(0, r * 0.8), c + Vector2(-r * 0.55, r * 0.35), c + Vector2(-r * 0.6, -r * 0.3)], color)
+			draw_line(c + Vector2(0, -r * 0.5), c + Vector2(0, r * 1.1), Color("241c1e"), w * 0.8, true)
+		"elfe_noir":
+			var moon := PackedVector2Array()
+			for i in 17:
+				moon.append(c + Vector2.UP.rotated(-PI * i / 16.0) * r)
+			for i in range(15, 0, -1):
+				var p := Vector2.UP.rotated(-PI * i / 16.0) * r
+				moon.append(c + Vector2(p.x * 0.35, p.y))
+			draw_colored_polygon(moon, color)
 		_:
 			draw_line(c + Vector2(-r * 0.7, r * 0.7), c + Vector2(r * 0.75, -r * 0.75), color, w * 1.4, true)
 			draw_line(c + Vector2(-r * 0.65, r * 0.05), c + Vector2(-r * 0.05, r * 0.65), color, w * 1.4, true)

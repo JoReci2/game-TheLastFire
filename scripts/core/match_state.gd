@@ -36,10 +36,12 @@ var turn := 0
 var starter := 0
 var first_passer := -1
 var last_result := {}
+var _preview: MatchState
 var rng := RandomNumberGenerator.new()
 
 
-func _init(seed_value: int = -1) -> void:
+## unlocks : spécialités débloquées de chaque joueur.
+func _init(seed_value: int = -1, unlocks: Array = [[], []]) -> void:
 	if seed_value >= 0:
 		rng.seed = seed_value
 	else:
@@ -47,7 +49,7 @@ func _init(seed_value: int = -1) -> void:
 	for i in 2:
 		var p := PlayerState.new()
 		p.embers = START_EMBERS
-		p.deck = CardDB.starter_deck()
+		p.deck = CardDB.build_deck(unlocks[i])
 		players.append(p)
 	starter = rng.randi_range(0, 1)
 	_start_buy()
@@ -133,11 +135,18 @@ func play(player: int, hand_index: int, row: int) -> bool:
 	match CardDB.effect(id):
 		"frost":
 			frost[row] = true
+			boards[player].append({"id": id, "row": row})
 		"burn":
 			var target := strongest_unit(foe)
 			if target >= 0:
 				boards[foe].remove_at(target)
 				p.kills += 1
+		"snipe":
+			var target := weakest_unit(foe)
+			if target >= 0:
+				boards[foe].remove_at(target)
+				p.kills += 1
+			boards[player].append({"id": id, "row": row})
 		"spy":
 			boards[foe].append({"id": id, "row": row})
 			p.spies += 1
@@ -172,35 +181,43 @@ func _advance(player: int) -> void:
 
 ## Position de l'unité la plus forte d'un camp, ou -1. Les Champions sont protégés.
 func strongest_unit(player: int) -> int:
+	return _pick_unit(player, 1)
+
+
+func weakest_unit(player: int) -> int:
+	return _pick_unit(player, -1)
+
+
+func _pick_unit(player: int, direction: int) -> int:
 	var best := -1
-	var best_power := -1
+	var best_power := 0
 	for i in boards[player].size():
 		if CardDB.effect(boards[player][i].id) == "hero":
 			continue
 		var power := unit_power(player, i)
-		if power > best_power:
+		if best < 0 or power * direction > best_power * direction:
 			best_power = power
 			best = i
 	return best
 
 
-## Ordre des effets : Frères d'armes, puis Givre (arrondi au-dessus), puis Étendards.
+## Ordre des effets : Sentinelles, puis gel (arrondi au-dessus), puis Étendards.
 func unit_power(player: int, index: int) -> int:
 	var unit: Dictionary = boards[player][index]
 	var power: int = CardDB.get_card(unit.id).power
 	var effect := CardDB.effect(unit.id)
 	if effect == "hero":
 		return power
-	var twins := 0
+	var kin := 0
 	var banners := 0
 	for i in boards[player].size():
 		if boards[player][i].row != unit.row:
 			continue
-		if boards[player][i].id == unit.id:
-			twins += 1
+		if CardDB.get_card(boards[player][i].id).race == CardDB.get_card(unit.id).race:
+			kin += 1
 		if i != index and CardDB.effect(boards[player][i].id) == "banner":
 			banners += 1
-	if effect == "bond" and twins >= 2:
+	if effect == "bond" and kin >= 2:
 		power *= 2
 	if frost[unit.row]:
 		power = ceili(power / 2.0)
@@ -253,7 +270,7 @@ func _finish_round() -> void:
 	phase = Phase.OVER if players[winner].wins >= WINS_NEEDED else Phase.RESULT
 
 
-## Garde les cartes achetées non jouées, les plus chères d'abord, puis les Vétérans victorieux.
+## Garde les cartes achetées non jouées, les plus chères d'abord, puis les Guerriers victorieux.
 func _cards_to_keep(player: int, won: bool) -> Array[String]:
 	var kept: Array[String] = []
 	for id in players[player].hand:
@@ -277,7 +294,12 @@ func next_round() -> bool:
 
 ## Copie du plateau seul, pour évaluer un coup sans le jouer.
 func preview() -> MatchState:
-	var copy := MatchState.new(0)
+	var copy: MatchState = MatchState.new(0, [[], []]) if _preview == null else _preview
+	_preview = copy
+	copy.phase = Phase.COMBAT
+	copy.first_passer = -1
+	for p in copy.players:
+		p.passed = false
 	copy.boards = boards.duplicate(true)
 	copy.frost = frost.duplicate()
 	return copy
