@@ -9,6 +9,7 @@ var path: String
 var unlocked: Array[String] = []
 var active: Array[String] = []  ## spécialités jouées, 2 par clan au plus
 var pending := 0
+var level := AiPlayer.Level.EASY  ## difficulté choisie
 var played := 0
 var won := 0
 
@@ -39,6 +40,11 @@ func unlock(id: String) -> bool:
 		active.append(id)
 	save()
 	return true
+
+
+func set_level(value: int) -> void:
+	level = value as AiPlayer.Level
+	save()
 
 
 ## Débloquer élargit le choix ; seules les spécialités actives entrent dans le paquet.
@@ -79,7 +85,7 @@ func save() -> void:
 	if file == null:
 		push_warning("Progression non sauvegardée : %s" % error_string(FileAccess.get_open_error()))
 		return
-	file.store_string(JSON.stringify({"version": 2, "unlocked": unlocked, "active": active, "pending": pending, "played": played, "won": won}))
+	file.store_string(JSON.stringify({"version": 2, "level": level, "unlocked": unlocked, "active": active, "pending": pending, "played": played, "won": won}))
 
 
 ## Un fichier absent ou abîmé donne simplement une nouvelle progression.
@@ -103,6 +109,7 @@ func _load() -> void:
 			if id is String and can_activate(id):
 				active.append(id)
 	pending = clampi(_number(data, "pending"), 0, remaining())
+	level = clampi(_number(data, "level"), 0, AiPlayer.LEVELS.size() - 1) as AiPlayer.Level
 	played = maxi(0, _number(data, "played"))
 	won = maxi(0, _number(data, "won"))
 

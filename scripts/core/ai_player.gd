@@ -3,12 +3,24 @@ extends RefCounted
 ## Adversaire automatique. Il ne consulte jamais la main ni les achats de l'humain :
 ## seulement le plateau, le nombre de cartes et les braises dépensées, qui sont publics.
 
+enum Level { EASY, NORMAL, HARD }
+
+## budget : part des braises qu'il ose dépenser. noise : imprécision de ses achats.
+## mistakes : fréquence des coups joués sans réfléchir. Il ne triche à aucun niveau.
+const LEVELS := {
+	Level.EASY: {"name": "Facile", "budget": 0.45, "noise": 8.0, "mistakes": 0.65},
+	Level.NORMAL: {"name": "Normal", "budget": 0.65, "noise": 6.0, "mistakes": 0.4},
+	Level.HARD: {"name": "Difficile", "budget": 1.0, "noise": 1.0, "mistakes": 0.0},
+}
+
 var me: int
+var level: Dictionary
 var rng := RandomNumberGenerator.new()
 
 
-func _init(player: int, seed_value: int = -1) -> void:
+func _init(player: int, seed_value: int = -1, difficulty: Level = Level.HARD) -> void:
 	me = player
+	level = LEVELS[difficulty]
 	if seed_value >= 0:
 		rng.seed = seed_value
 	else:
@@ -18,7 +30,7 @@ func _init(player: int, seed_value: int = -1) -> void:
 ## Renvoie les positions des cartes à acheter.
 func choose_purchase(state: MatchState) -> Array[int]:
 	var p := state.players[me]
-	var budget := p.embers
+	var budget := ceili(p.embers * level.budget)
 	var decisive := maxi(p.wins, state.players[1 - me].wins) >= MatchState.WINS_NEEDED - 1
 	# Avec peu de braises, il économise parfois pour la manche suivante.
 	if not decisive and state.round_number > 1 and p.embers < 12 and rng.randf() < 0.4:
@@ -26,7 +38,7 @@ func choose_purchase(state: MatchState) -> Array[int]:
 	var slots := MatchState.HAND_SIZE - p.kept.size()
 	var values: Array[float] = []
 	for id in p.offer:
-		values.append(_buy_value(id) + rng.randf())
+		values.append(_buy_value(id) + rng.randf() * level.noise)
 	var best: Array[int] = []
 	var best_value := -1.0
 	for mask in 1 << p.offer.size():
@@ -65,6 +77,8 @@ func choose_action(state: MatchState) -> Dictionary:
 	var lead := state.score(me) - state.score(foe)
 	if state.players[foe].passed and lead > 0:
 		return {"pass": true}
+	if rng.randf() < level.mistakes:
+		return _careless_action(state, lead)
 	var moves: Array[Dictionary] = []
 	var potential := 0
 	for i in p.hand.size():
@@ -103,6 +117,13 @@ func choose_action(state: MatchState) -> Dictionary:
 	# Il commence par ses petites cartes, sans être totalement prévisible.
 	useful.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.gain < b.gain)
 	return useful[rng.randi_range(0, mini(2, useful.size() - 1))]
+
+
+## Un coup de débutant : une carte au hasard, ou un passe trop tôt dès qu'il mène.
+func _careless_action(state: MatchState, lead: int) -> Dictionary:
+	if lead > 0 and rng.randf() < 0.35:
+		return {"pass": true}
+	return _best_row(state, rng.randi_range(0, state.players[me].hand.size() - 1))
 
 
 func _worthwhile_gain(id: String) -> int:

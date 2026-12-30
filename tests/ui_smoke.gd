@@ -65,6 +65,11 @@ func press_starting(text: String) -> void:
 
 func run() -> void:
 	await wait(10)
+	await press("Normal")
+	if main.progress.level != AiPlayer.Level.NORMAL:
+		printerr("Niveau incorrect")
+		quit(1)
+		return
 	await shot("1_menu")
 	await press("Comment jouer")
 	await shot("2_regles")

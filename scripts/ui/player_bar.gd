@@ -18,7 +18,7 @@ func _draw() -> void:
 		box.border_color = Color("e8622c")
 		box.set_border_width_all(2)
 	draw_style_box(box, Rect2(Vector2.ZERO, size))
-	draw_string(font, Vector2(14, 28), player_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("fff3e4"))
+	draw_string(font, Vector2(14, 28), player_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("fff3e4"))
 	for i in MatchState.WINS_NEEDED:
 		var c := Vector2(150 + i * 26, 21)
 		if i < wins:
