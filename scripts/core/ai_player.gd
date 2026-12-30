@@ -27,6 +27,18 @@ func _init(player: int, seed_value: int = -1, difficulty: Level = Level.HARD) ->
 		rng.randomize()
 
 
+## Cartes à retirer du deck adverse : les plus utiles, avec plus ou moins de discernement.
+func choose_bans(state: MatchState) -> Array[String]:
+	var scored: Array = []
+	for id in CardDB.deck_cards(state.players[1 - me].deck_id):
+		scored.append([_buy_value(id) + rng.randf() * (level.noise + 2.0), id])
+	scored.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	var bans: Array[String] = []
+	for entry: Array in scored.slice(0, CardDB.MAX_BANS):
+		bans.append(entry[1])
+	return bans
+
+
 ## Renvoie les positions des cartes à acheter.
 func choose_purchase(state: MatchState) -> Array[int]:
 	var p := state.players[me]

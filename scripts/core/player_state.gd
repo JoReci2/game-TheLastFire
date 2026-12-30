@@ -5,7 +5,10 @@ extends RefCounted
 var embers := 0
 var wins := 0
 var loss_streak := 0
+var deck_id := ""              ## "alliance" ou "ombre"
 var deck: Array[String] = []
+var removed: Array[String] = [] ## cartes retirées de ce deck par l'adversaire
+var has_banned := false
 var kept: Array[String] = []   ## cartes gardées de la manche précédente
 var offer: Array[String] = []  ## cartes proposées à l'achat
 var hand: Array[String] = []
