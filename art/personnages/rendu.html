@@ -1,5 +1,5 @@
-<body style="margin:0;background:#444"><script src="suite.js"></script><script src="persos.js"></script><script>
-const OMBRE='elfe_noir espion pyromancien empoisonneur voleur sacrificateur enjoleuse elfe_bois sentinelle druide chanteuse dryade embusque semeuse'.split(' ');
+<body style="margin:0;background:#444"><script src="heros.js"></script><script src="persos.js"></script><script>
+const OMBRE='dracula creature jekyll carmilla fantome cthulhu dorian invisible cavalier milady moriarty silver reine chapelier sorciere morgane baba_yaga meduse loki anubis'.split(' ');
 const RIM=new Proxy({},{get:(_,k)=>k=='recrue'?'#ffe14a':OMBRE.includes(k)?'#ff2e63':'#5fd0ff'});
 async function rendre(k){const S=3,W=300*S,H=400*S,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
  const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400" width="${W}" height="${H}"><defs>${DEFS}</defs>${perso(k)}</svg>`;const i=new Image();i.src='data:image/svg+xml,'+encodeURIComponent(svg);await i.decode().catch(e=>{console.log('SVG invalide',k);throw e});x.filter='saturate(1.28) brightness(1.12)';x.drawImage(i,0,0);x.filter='none';
@@ -15,8 +15,8 @@ async function carte(k,url){const c=document.createElement('canvas');c.width=444
  x.fillStyle=n?deg(0,612,[0,'#5a6a90'],[1,'#dfe6f4']):mal?deg(0,612,[0,'#4a1060'],[1,'#ff4f7b']):deg(0,612,[0,'#1c8df0'],[1,'#bdf0ff']);x.fillRect(0,0,444,612);
  x.fillStyle=mal?'#ff2e6340':'#ffffff30';for(let i=0;i<16;i++){const a=i*Math.PI/8;x.beginPath();x.moveTo(222,287);x.arc(222,287,800,a,a+Math.PI/16);x.fill()}
  x.fillStyle=mal?'#1b0820':'#fff';x.globalAlpha=mal?.45:.35;for(let j=0;j<9;j++)for(let i=0;i<20;i++){x.beginPath();x.arc(i*25+(j%2)*12.5,j*23,10-j*1.15,0,7);x.fill()}x.globalAlpha=1;
- const i=new Image();i.src=url;await i.decode();const s=444/232;x.drawImage(i,-34*s,-40*s,300*s,400*s);
- x.fillStyle=n?deg(400,612,[0,'#3a456600'],[.38,'#3a4566'],[1,'#1c2350']):mal?deg(400,612,[0,'#5a0f4a00'],[.38,'#7a0f45'],[1,'#2b0f33']):deg(400,612,[0,'#0f5fae00'],[.38,'#0f4f9c'],[1,'#14306e']);x.fillRect(0,400,444,212);
+ const i=new Image();i.src=url;await i.decode();const s=444/262;x.drawImage(i,-19*s,-12*s,300*s,400*s);
+ x.fillStyle=n?deg(330,612,[0,'#3a456600'],[.38,'#3a4566'],[1,'#1c2350']):mal?deg(330,612,[0,'#5a0f4a00'],[.38,'#7a0f45'],[1,'#2b0f33']):deg(330,612,[0,'#0f5fae00'],[.38,'#0f4f9c'],[1,'#14306e']);x.fillRect(0,330,444,282);
  return c.toDataURL('image/webp',.9)}
 window.tout=async(ids=[])=>{const r={};for(const k of ids.length?ids:Object.keys(PERSO)){const u=await rendre(k);r[k]=[u,await carte(k,u)]};return r};
 </script>

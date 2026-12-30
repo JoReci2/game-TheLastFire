@@ -16,14 +16,7 @@ const TITLE := preload("res://assets/fonts/Kanit-ExtraBoldItalic.ttf")
 const JAPANESE := preload("res://assets/fonts/DelaGothicOne-Regular.ttf")
 
 ## La carte qui représente chaque camp.
-const LEADERS := {"alliance": "capitaine", "ombre": "sacrificateur"}
-
-
-static func deck_of(id: String) -> String:
-	for deck: String in CardDB.DECKS:
-		if id in CardDB.DECKS[deck].cards:
-			return deck
-	return ""
+const LEADERS := {"alliance": "arthur", "ombre": "dracula"}
 
 
 static func accent(deck: String) -> Color:

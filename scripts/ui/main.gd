@@ -10,22 +10,31 @@ const FLING := 0.38        ## l'unité détruite quitte la ligne
 const HAND_STEP := 156.0
 const ROW_TOP := {FOE: [142.0, 54.0], ME: [298.0, 384.0]}  ## hauteur des lignes Avant et Arrière
 
-## Les capacités qui ont droit à un plan rapproché.
-const CLOSE_UPS := {"snipe": ["Tir parfait", "一撃必中"], "burn": ["Brasier", "業火"], "charm": ["Envoûtement", "魅了"]}
+## Les capacités qui ont droit à un plan rapproché, quand elles touchent une autre carte.
+const CLOSE_UPS := {"dracula": ["Morsure", "吸血"], "cthulhu": ["Le grand réveil", "深淵"], "reine": ["Coupez-lui la tête !", "処刑"],
+	"cavalier": ["Coup fatal", "一撃必殺"], "loki": ["Tour de passe-passe", "欺瞞"], "meduse": ["Pétrification", "石化"],
+	"robin": ["Prendre aux riches", "義賊"], "jekyll": ["Hyde se réveille", "変身"], "chapelier": ["Changement de place !", "交換"]}
 
-const RULES := """Gagnez 3 manches avant votre adversaire. Une manche se gagne au plus haut total de puissance.
+const RULES := """Gagnez 3 manches avant votre adversaire. Une manche se gagne au plus haut total de Force.
 
 ACHAT. Dépensez vos braises pour choisir jusqu'à 6 cartes. Les places vides deviennent des Recrues gratuites.
 
 COMBAT. Chacun son tour, posez une carte ou passez. Après avoir passé, vous ne jouez plus de la manche.
 
-ÉCONOMIE. Une victoire rapporte 12 braises, une défaite 8, puis 10 si elle suit une autre défaite. Chaque unité détruite en rapporte 1.
+HÉROS. Chaque héros a un bonus (en vert) et un malus (en rose). Une carte est « ciblée » quand un effet la vise, elle seule, qu'il soit allié ou adverse.
 
-GARDER. Jusqu'à 3 cartes achetées et non jouées restent pour la manche suivante. Passer tôt, c'est économiser.
+GARDER. Jusqu'à 3 héros achetés et non joués restent pour la manche suivante. Cthulhu, Nemo et Jekyll en profitent. Les autres héros joués, éliminés ou défaussés vont dans votre défausse.
 
-DECKS. L'Alliance et l'Ombre ont 14 cartes différentes. Votre camp est tiré au sort, puis chacun élimine 2 cartes du deck adverse.
+ÉCONOMIE. Une victoire rapporte 12 braises, une défaite 8, puis 10 si elle suit une autre défaite. Chaque carte adverse éliminée en rapporte 1.
+
+DECKS. L'Alliance et l'Ombre ont 20 héros chacune. Votre camp est tiré au sort, puis chacun élimine 2 cartes du deck adverse.
 
 ÉGALITÉ. La manche va au moins dépensier, puis au premier à avoir passé."""
+
+## Ce qu'on demande au joueur, selon le choix lié à la carte.
+const ASK := {"enemy": "Choisissez une carte adverse.", "ally": "Choisissez une de vos cartes en jeu.", "any": "Choisissez une carte en jeu.",
+	"hand": "Quelle carte donnez-vous ?", "discard": "Quelle carte de votre défausse reprenez-vous ?",
+	"mode": "Que fait Alice ?", "number": "Quelle Force secrète pour Pinocchio ?"}
 
 var game: MatchState
 var ai: AiPlayer
@@ -35,12 +44,15 @@ var bans: Array[String] = []
 var shown_deck := CardDB.ALLIANCE  ## deck affiché dans « Les deux decks »
 var ban_left := 0.0
 var selected := -1
+var chosen_row := -1            ## ligne choisie, en attente d'une cible
+var choices := []               ## réponses possibles pour la carte choisie
 var buy_left := 0.0
 var clocks: Array[float] = [0.0, 0.0]
 var foe_wait := 0.0
 var auto_left := 0.0
 var journal: Array[String] = []
 var last_played := ""
+var last_uid := -1
 var last_side := -1
 
 var screen: Control
@@ -99,7 +111,10 @@ func _process(delta: float) -> void:
 			if timed:
 				clocks[side] -= delta
 				if clocks[side] <= 0 and not busy():
-					_do_pass(side)
+					if not game.guess.is_empty():
+						_do_guess(side, randi_range(3, 8))
+					else:
+						_do_pass(side, true)
 					return
 			_update_clock(clocks[side])
 			if side == FOE and not busy():
@@ -197,7 +212,7 @@ func confirm_purchase() -> void:
 		return
 	game.buy(FOE, ai.choose_purchase(game))
 	clocks = [MatchState.COMBAT_SECONDS, MatchState.COMBAT_SECONDS]
-	selected = -1
+	_unselect()
 	journal.append("Vous commencez." if game.turn == ME else "L'adversaire commence.")
 	foe_wait = FOE_DELAY
 	shown_scores = [0.0, 0.0]
@@ -205,50 +220,122 @@ func confirm_purchase() -> void:
 	show_combat(true)
 
 
+func _unselect() -> void:
+	selected = -1
+	chosen_row = -1
+	choices = []
+
+
 func select_card(index: int) -> void:
 	if busy() or game.phase != MatchState.Phase.COMBAT or game.turn != ME:
 		return
-	selected = -1 if selected == index else index
+	if chosen_row >= 0 and index != selected and _choice_kind() == "hand":
+		answer(index)
+		return
+	var again := selected == index
+	_unselect()
+	if not again and game.can_play(ME, index):
+		selected = index
 	show_combat()
 
 
+func _choice_kind() -> String:
+	return CardDB.get_card(game.players[ME].hand[selected].id).choice
+
+
+## La ligne d'abord, puis la cible si l'effet en demande une.
 func play_selected(row: int) -> void:
-	if selected >= 0:
-		_do_play(ME, selected, row)
+	if selected < 0 or busy():
+		return
+	choices = game.options(ME, selected)
+	if choices.is_empty():
+		_do_play(ME, selected, row, null)
+	else:
+		chosen_row = row
+		show_combat()
 
 
-func _do_play(side: int, index: int, row: int) -> void:
+func answer(choice: Variant) -> void:
+	if chosen_row >= 0 and choice in choices:
+		_do_play(ME, selected, chosen_row, choice)
+
+
+func _do_play(side: int, index: int, row: int, choice: Variant) -> void:
+	if busy() or not game.can_play(side, index):
+		return
+	var card: Dictionary = game.players[side].hand[index]
+	var my_hand := game.players[ME].hand.duplicate()
+	var before := _snapshot()
+	var uid := game._next_uid
+	if not game.play(side, index, row, choice):
+		return
+	last_played = card.id
+	last_uid = uid
+	var found := game._find(uid)
+	last_side = side if found.is_empty() else found.side
+	var masked: bool = side == FOE and not found.is_empty() and found.unit.has("hidden")
+	journal.append("%s : %s%s" % ["Vous" if side == ME else "Adversaire", "une carte cachée" if masked else CardDB.title(card),
+		_hand_changes(my_hand, card)])
+	_unselect()
+	_after_action()
+	_animate_play(side, index, row, before, card, masked)
+
+
+## Ce que la main du joueur a gagné ou perdu, en plus de la carte jouée.
+func _hand_changes(before: Array[Dictionary], played: Dictionary) -> String:
+	var hand := game.players[ME].hand
+	var lost := before.filter(func(c: Dictionary) -> bool: return not is_same(c, played) and not hand.any(func(o: Dictionary) -> bool: return is_same(o, c)))
+	var won := hand.filter(func(c: Dictionary) -> bool: return not before.any(func(o: Dictionary) -> bool: return is_same(o, c)))
+	var parts: Array[String] = []
+	if not lost.is_empty():
+		parts.append("sans " + CardDB.title(lost[0]))
+	if not won.is_empty() and won[0].id != played.id:
+		parts.append("avec " + CardDB.title(won[0]))
+	return "" if parts.is_empty() else ". Votre main : %s." % ", ".join(parts)
+
+
+func _do_pass(side: int, forced := false) -> void:
 	if busy():
 		return
-	var id := game.players[side].hand[index]
 	var before := _snapshot()
-	if not game.play(side, index, row):
-		return
-	journal.append("%s : %s" % ["Vous" if side == ME else "Adversaire", CardDB.get_card(id).name])
-	last_played = id
-	last_side = 1 - side if CardDB.effect(id) == "spy" else side
-	selected = -1
-	_after_action()
-	_animate_play(side, index, row, before)
-
-
-func _do_pass(side: int) -> void:
-	if busy() or not game.pass_round(side):
+	if not game.pass_round(side, forced):
 		return
 	journal.append("Vous passez." if side == ME else "L'adversaire passe.")
-	selected = -1
+	_unselect()
 	_after_action()
 	show_combat()
 	fx.pop("Passe", Vector2(520, 383 if side == ME else 140), 54, Color.WHITE)
-	_close_round()
+	_close_round(_show_changes(before))
+
+
+## Réponse à Pinocchio.
+func _do_guess(side: int, value: int) -> void:
+	if busy() or game.guess.is_empty():
+		return
+	var uid: int = game.guess.uid
+	var before := _snapshot()
+	if not game.guess_force(side, value):
+		return
+	var found := game._find(uid)
+	var caught: bool = not found.is_empty() and game.power_of(found.side, found.unit) == 0
+	journal.append("Pinocchio : %d deviné, %s" % [value, "démasqué !" if caught else "raté."])
+	_unselect()
+	_after_action()
+	show_combat()
+	_show_changes(before)
+	fx.pop("Démasqué !" if caught else "Raté !", Vector2(520, 260), 54)
+	_close_round(true)
 
 
 func _foe_plays() -> void:
+	if not game.guess.is_empty():
+		_do_guess(FOE, ai.choose_guess(game))
+		return
 	var action := ai.choose_action(game)
 	if action.has("pass"):
 		_do_pass(FOE)
 	else:
-		_do_play(FOE, action.index, action.row)
+		_do_play(FOE, action.index, action.row, action.choice)
 
 
 func _after_action() -> void:
@@ -265,13 +352,34 @@ func next_round() -> void:
 
 # --- Animations ----------------------------------------------------------------
 
-## Les unités présentes et leur puissance, pour montrer ensuite ce qui a changé.
+## Une carte que l'adversaire cache au joueur.
+func _masked(side: int, unit: Dictionary) -> bool:
+	return side == FOE and (unit.has("hidden") or unit.has("secret"))
+
+
+## Les cartes en jeu et leur Force, pour montrer ensuite ce qui a changé.
 func _snapshot() -> Array[Dictionary]:
 	var list: Array[Dictionary] = []
 	for side in 2:
-		for i in game.boards[side].size():
-			list.append({"unit": game.boards[side][i], "side": side, "power": game.unit_power(side, i)})
+		for unit: Dictionary in game.boards[side]:
+			list.append({"unit": unit, "side": side, "power": 0 if _masked(side, unit) else game.power_of(side, unit), "status": _status(unit)})
 	return list
+
+
+func _status(unit: Dictionary) -> String:
+	if unit.has("frozen"):
+		return "Figée"
+	if unit.has("muted"):
+		return "Sans effet"
+	if unit.has("no_buff"):
+		return "Sans bonus"
+	if unit.has("safe"):
+		return "Intouchable"
+	if unit.has("hidden") or unit.has("secret"):
+		return "Cachée"
+	if unit.has("guard") and not game._find(unit.guard).is_empty():
+		return "Protégée"
+	return ""
 
 
 ## Camp où se trouve une unité, ou -1 si elle a quitté le plateau.
@@ -294,11 +402,10 @@ static func _center(view: Control) -> Vector2:
 	return view.global_position + view.size / 2
 
 
-func _animate_play(side: int, index: int, row: int, before: Array[Dictionary]) -> void:
-	var id := last_played
-	var effect := CardDB.effect(id)
+func _animate_play(side: int, index: int, row: int, before: Array[Dictionary], card: Dictionary, masked: bool) -> void:
 	var gone: Array[CardView] = []
 	var turned := {}
+	var touched := false
 	for old in before:
 		var now := _side_of(old.unit)
 		var view := _view_of(old.unit)
@@ -308,6 +415,8 @@ func _animate_play(side: int, index: int, row: int, before: Array[Dictionary]) -
 			gone.append(view)
 		elif now != old.side:
 			turned[view] = old.unit
+		elif not _masked(now, old.unit):
+			touched = touched or game.power_of(now, old.unit) != old.power or _status(old.unit) != old.status
 	var from := Vector2(1040, -110)
 	if side == ME and index < hand_views.size():
 		from = _center(hand_views[index])
@@ -315,18 +424,21 @@ func _animate_play(side: int, index: int, row: int, before: Array[Dictionary]) -
 	for view in hand_views:
 		view.disabled = true
 		view.queue_redraw()
+	for shown in unit_views:
+		shown.view.targetable = false
+		shown.view.queue_redraw()
 	for row_view: RowView in screen.find_children("*", "", true, false).filter(func(n: Node) -> bool: return n is RowView):
 		row_view.target = false
 		row_view.queue_redraw()
 	var to := _landing(row)
-	if CardDB.is_spell(id):
-		to = _center(gone[0]) if not gone.is_empty() else Vector2(480, ROW_TOP[1 - side][row] + 41)
-	fx.fly(id, from, to, FLIGHT)
+	fx.fly(card, masked, from, to, FLIGHT)
 	var at := FLIGHT
+	touched = touched or not gone.is_empty() or not turned.is_empty()
+	var played := game._find(last_uid)
+	if touched and CLOSE_UPS.has(card.id) and not (not played.is_empty() and played.unit.has("muted")) and (card.id != "jekyll" or card.has("kept")):
+		_later(at, fx.close_up.bind(card.id, CLOSE_UPS[card.id][0], CLOSE_UPS[card.id][1], CLOSE_UP))
+		at += CLOSE_UP
 	if not gone.is_empty() or not turned.is_empty():
-		if CLOSE_UPS.has(effect):
-			_later(at, fx.close_up.bind(id, CLOSE_UPS[effect][0], CLOSE_UPS[effect][1], CLOSE_UP))
-			at += CLOSE_UP
 		_later(at, _strike.bind(gone))
 		at += FLING if not gone.is_empty() else 0.0
 	var old_places := {}
@@ -337,11 +449,14 @@ func _animate_play(side: int, index: int, row: int, before: Array[Dictionary]) -
 
 ## Place où se posera la carte qui vient d'être jouée.
 func _landing(row: int) -> Vector2:
+	var found := game._find(last_uid)
+	if not found.is_empty():
+		row = found.unit.row
 	var count := 0
 	var place := 0
 	for unit: Dictionary in game.boards[last_side]:
 		if unit.row == row:
-			if unit.id == last_played:
+			if unit.uid == last_uid:
 				place = count
 			count += 1
 	return Vector2(34, ROW_TOP[last_side][row]) + RowView.slot(place, count, 900) + CardView.SMALL / 2
@@ -362,17 +477,9 @@ func _land(hand_index: int, to: Vector2, before: Array[Dictionary], turned: Arra
 	show_combat()
 	fx.flash(0.18, 0.3)
 	fx.burst(to, 22, [Color.WHITE, Style.SUN, Style.accent(game.players[last_side].deck_id)], 420)
-	var known := {}
-	for old in before:
-		var view := _view_of(old.unit)
-		if view == null:
-			continue
-		known[view] = true
-		var gap: int = view.power - old.power
-		if gap != 0:
-			fx.pop("%+d" % gap, _center(view) - Vector2(0, 26), 32, Color("8dffb0") if gap > 0 else Color("ff9ab4"))
+	_show_changes(before)
 	for shown in unit_views:
-		if not known.has(shown.view):
+		if not before.any(func(old: Dictionary) -> bool: return is_same(old.unit, shown.unit)):
 			shown.view.scale = Vector2.ONE * 1.6
 			create_tween().tween_property(shown.view, "scale", Vector2.ONE, 0.26).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
 	for i in turned.size():
@@ -381,12 +488,27 @@ func _land(hand_index: int, to: Vector2, before: Array[Dictionary], turned: Arra
 			var end := view.position
 			view.position += old_places[i] - _center(view)
 			create_tween().tween_property(view, "position", end, 0.4).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUART)
-	if CardDB.effect(last_played) == "frost":
-		fx.pop("Gel 氷", to + Vector2(150, 0), 54, Color("bfe9ff"))
 	if hand_index >= 0:
 		for i in range(hand_index, hand_views.size()):
 			_slide(hand_views[i], Vector2(HAND_STEP, 0), 0.3)
 	_close_round()
+
+
+## Fait sauter les gains et pertes au-dessus des cartes. Renvoie vrai si quelque chose a changé.
+func _show_changes(before: Array[Dictionary]) -> bool:
+	var changed := false
+	for old in before:
+		var view := _view_of(old.unit)
+		if view == null or view.masked:
+			continue
+		var gap: int = view.power - old.power
+		if gap != 0:
+			changed = true
+			fx.pop("%+d" % gap, _center(view) - Vector2(0, 26), 32, Color("8dffb0") if gap > 0 else Color("ff9ab4"))
+		if _side_of(old.unit) != old.side:
+			changed = true
+			fx.pop("Change de camp", _center(view) + Vector2(0, 20), 26)
+	return changed
 
 
 func _slide(view: Control, offset: Vector2, seconds: float, delay := 0.0) -> void:
@@ -396,13 +518,14 @@ func _slide(view: Control, offset: Vector2, seconds: float, delay := 0.0) -> voi
 
 
 ## Fin de manche : le rayon du vainqueur envahit l'écran, puis le résultat s'affiche.
-func _close_round() -> void:
+func _close_round(watch := false) -> void:
 	if game.phase not in [MatchState.Phase.RESULT, MatchState.Phase.OVER]:
 		return
-	_later(0.45, func() -> void:
+	var wait := 0.8 if watch else 0.0  # le temps de voir les révélations de fin de manche
+	_later(wait + 0.45, func() -> void:
 		fx.share = 1.05 if game.last_result.winner == ME else -0.05
 		fx.force = 2.4)
-	_later(1.05, _show_result)
+	_later(wait + 1.05, _show_result)
 
 
 # --- Écrans ------------------------------------------------------------------
@@ -502,8 +625,8 @@ func show_menu() -> void:
 	steps = []
 	fx.clear()
 	_new_screen(Backdrop.create(Backdrop.Mode.MENU, CardDB.ALLIANCE))
-	var good := _portrait("capitaine", Rect2(-50, 92, 480, 640))
-	var evil := _portrait("sacrificateur", Rect2(848, 92, 480, 640))
+	var good := _portrait("arthur", Rect2(-50, 92, 480, 640))
+	var evil := _portrait("dracula", Rect2(848, 92, 480, 640))
 	_slide(good, Vector2(-120, 0), 0.5)
 	_slide(evil, Vector2(120, 0), 0.5)
 	var japanese := _headline("最後の炎", Vector2(0, 34), 54, Style.SUN, Style.INK, true)
@@ -549,20 +672,33 @@ func _panel(rect: Rect2) -> Panel:
 func show_rules() -> void:
 	_new_screen(Backdrop.create(Backdrop.Mode.ONE, CardDB.ALLIANCE))
 	ink = Style.INK
-	_portrait("capitaine", Rect2(890, 150, 440, 587))
+	_portrait("arthur", Rect2(890, 150, 440, 587))
 	_label("Comment jouer", Vector2(60, 28), 48)
-	_panel(Rect2(60, 96, 850, 524))
-	_label(RULES, Vector2(86, 110), 16, Style.INK, 800)
-	_button("Retour", Rect2(72, 636, 220, 58), show_menu, true)
+	_panel(Rect2(60, 90, 850, 540))
+	_label(RULES, Vector2(82, 102), 14, Style.INK, 810)
+	_button("Retour", Rect2(72, 648, 220, 56), show_menu, true)
 
 
-## Les 14 cartes d'un deck, sur deux rangées.
+## Les 20 héros d'un deck, sur deux rangées, et la fiche de celui que la souris survole.
 func _deck_grid(deck: String, top: float) -> Array[CardView]:
 	var views: Array[CardView] = []
 	var ids := CardDB.deck_cards(deck)
+	_panel(Rect2(44, top + 344, 1192, 92))
+	var sheet_title := _label("", Vector2(66, top + 350), 26, Style.INK, 330)
+	var sheet_family := _label("", Vector2(66, top + 390), 15, Style.INK, 330)
+	var sheet_buff := _label("Passez la souris sur un héros pour lire ses effets.", Vector2(400, top + 358), 18, Color("0f7a43"), 810)
+	var sheet_debuff := _label("", Vector2(400, top + 392), 18, Color("b3124a"), 810)
 	for i in ids.size():
-		var card := CardView.create(ids[i])
-		card.position = Vector2(44 + (i % 7) * 174, top + (i / 7) * 226)
+		var card := CardView.create(ids[i], false, 0.78)
+		card.brief = true
+		card.tooltip_text = ""
+		card.position = Vector2(44 + (i % 10) * 119.6, top + (i / 10) * 172)
+		card.mouse_entered.connect(func() -> void:
+			var data := CardDB.get_card(card.id)
+			sheet_title.text = data.name
+			sheet_family.text = "%s. Force %d, coûte %d." % [CardDB.FAMILIES[data.family], data.power, data.cost]
+			sheet_buff.text = "Bonus : " + data.buff
+			sheet_debuff.text = "Malus : " + data.debuff)
 		screen.add_child(card)
 		views.append(card)
 	return views
@@ -578,13 +714,12 @@ func show_decks() -> void:
 		var tab := _button(CardDB.DECKS[ids[i]].name, Rect2(880 + i * 182, 22, 170, 48), _open_deck.bind(ids[i]))
 		if ids[i] == shown_deck:
 			_mark_chosen(tab)
-	for card in _deck_grid(shown_deck, 142):
-		card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_deck_grid(shown_deck, 134)
 	_button("Jouer", Rect2(1012, 626, 224, 62), start_match.bind(timed), true)
 	_button("Menu", Rect2(832, 632, 156, 50), show_menu)
-	_label(CardDB.DECKS[shown_deck].side, Vector2(44, 608), 22)
+	_label(CardDB.DECKS[shown_deck].side, Vector2(44, 590), 22)
 	_label("Votre camp est tiré au sort au début de chaque match.\nMatchs gagnés : %d sur %d" % [progress.won, progress.played],
-		Vector2(44, 644), 16)
+		Vector2(44, 636), 16)
 
 
 func _mark_chosen(choice: Button) -> void:
@@ -603,7 +738,7 @@ func show_ban(entering := false, just_banned := "") -> void:
 	_new_screen(Backdrop.create(Backdrop.Mode.ONE, deck, 104))
 	ink = Style.text_on(deck)
 	_label("Éliminez 2 cartes de %s" % _deck_name(deck), Vector2(44, 14), 48, Color.WHITE)
-	var views := _deck_grid(deck, 146)
+	var views := _deck_grid(deck, 138)
 	for i in views.size():
 		var card := views[i]
 		card.selected = card.id in bans
@@ -622,8 +757,8 @@ func show_ban(entering := false, just_banned := "") -> void:
 			slam.tween_callback(fx.burst.bind(card.position + card.size / 2, 22, [Style.SUN, Color.WHITE, Style.accent(deck)], 480))
 			slam.tween_property(card, "scale", Vector2.ONE * 0.94, 0.04)
 			slam.tween_property(card, "scale", Vector2.ONE, 0.2)
-	_label("Vous jouez %s" % _deck_name(game.players[ME].deck_id), Vector2(44, 604), 32)
-	_label("Cartes éliminées : %d sur %d. L'adversaire fait de même avec votre deck." % [bans.size(), CardDB.MAX_BANS], Vector2(44, 656), 17)
+	_label("Vous jouez %s" % _deck_name(game.players[ME].deck_id), Vector2(44, 596), 32)
+	_label("Cartes éliminées : %d sur %d. L'adversaire fait de même avec votre deck." % [bans.size(), CardDB.MAX_BANS], Vector2(44, 652), 17)
 	_button("Valider", Rect2(1000, 622, 236, 66), confirm_bans, true)
 	_side_controls()
 
@@ -650,15 +785,15 @@ func show_buy(entering := false) -> void:
 
 	_label("Votre main", Vector2(34, 344), 26)
 	for slot in MatchState.HAND_SIZE:
-		var id := CardDB.RECRUIT
+		var held := {"id": CardDB.RECRUIT}
 		var origin := "Gratuite"
 		if slot < p.kept.size():
-			id = p.kept[slot]
-			origin = "Gardée"
+			held = p.kept[slot]
+			origin = "Bloquée" if held.has("blocked") else "Gardée"
 		elif slot - p.kept.size() < picks.size():
-			id = p.offer[picks[slot - p.kept.size()]]
+			held = {"id": p.offer[picks[slot - p.kept.size()]]}
 			origin = "Achetée"
-		var card := CardView.create(id, false, 0.94)
+		var card := CardView.create(held, false, 0.94)
 		card.show_cost = false
 		card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.position = Vector2(32 + slot * 154, 388)
@@ -703,9 +838,10 @@ func show_combat(entering := false) -> void:
 	_new_screen(Backdrop.create(Backdrop.Mode.COMBAT, mine))
 	ink = Style.text_on(mine)
 	fx.duel = true
-	fx.set_score(game.score(ME), game.score(FOE))
-	var my_turn := game.phase == MatchState.Phase.COMBAT and game.turn == ME
-	var effect := CardDB.effect(game.players[ME].hand[selected]) if selected >= 0 else ""
+	fx.set_score(game.score(ME), game.score(FOE, ME))
+	var guessing := game.phase == MatchState.Phase.COMBAT and game.turn == ME and not game.guess.is_empty()
+	var my_turn := game.phase == MatchState.Phase.COMBAT and game.turn == ME and not guessing
+	var kind := _choice_kind() if chosen_row >= 0 else ""
 	var foe_face := _portrait(Style.LEADERS[theirs], Rect2(986, 4, 330, 246), Rect2(0, 150, 900, 671))
 	var my_face := _portrait(Style.LEADERS[mine], Rect2(940, 262, 370, 470), Rect2(0, 90, 900, 1110))
 	_bar(FOE, Vector2(34, 10), _combat_details(FOE), Style.text_on(theirs))
@@ -716,10 +852,8 @@ func show_combat(entering := false) -> void:
 			row.size = Vector2(900, 82)
 			row.title = "Avant" if line == MatchState.FRONT else "Arrière"
 			row.deck = game.players[side].deck_id
-			row.total = game.row_score(side, line)
-			row.frozen = game.frost[line]
-			if selected >= 0:
-				row.target = side == (FOE if effect in ["spy", "burn"] else ME)
+			row.total = game.row_score(side, line, ME)
+			row.target = side == ME and selected >= 0 and chosen_row < 0
 			row.clicked.connect(play_selected.bind(line))
 			screen.add_child(row)
 			var units: Array[CardView] = []
@@ -727,9 +861,20 @@ func show_combat(entering := false) -> void:
 			for u in board.size():
 				if board[u].row != line:
 					continue
-				var card := CardView.create(board[u].id, true)
-				card.power = game.unit_power(side, u)
-				card.highlighted = side == last_side and u == board.size() - 1 and board[u].id == last_played
+				var unit: Dictionary = board[u]
+				var card := CardView.create({"id": unit.id, "kept": true} if unit.id == "jekyll" and unit.has("kept") else unit.id, true)
+				card.masked = _masked(side, unit)
+				card.power = 0 if card.masked else game.power_of(side, unit)
+				card.status = _status(unit)
+				if card.masked:
+					card.tooltip_text = "Carte cachée"
+				elif card.status != "":
+					card.tooltip_text += "\n" + card.status
+				card.highlighted = unit.uid == last_uid and kind == ""
+				if kind in ["enemy", "ally", "any"] and unit.uid in choices:
+					card.targetable = true
+					card.mouse_filter = Control.MOUSE_FILTER_STOP
+					card.clicked.connect(answer.bind(unit.uid))
 				units.append(card)
 				unit_views.append({"unit": board[u], "view": card})
 			row.set_units(units)
@@ -741,7 +886,15 @@ func show_combat(entering := false) -> void:
 		card.show_cost = false
 		card.position = Vector2(36 + i * HAND_STEP, 519)
 		card.selected = i == selected
-		card.disabled = not my_turn
+		card.disabled = not my_turn or not game.can_play(ME, i)
+		if kind != "":
+			card.disabled = i != selected and not (kind == "hand" and i in choices)
+		if hand[i].has("blocked"):
+			card.note = "Bloqué"
+		elif not MatchState.is_ready(hand[i]):
+			card.note = "À garder"
+		elif hand[i].has("seen"):
+			card.note = "Vue"
 		card.clicked.connect(select_card.bind(i))
 		screen.add_child(card)
 		hand_views.append(card)
@@ -753,19 +906,66 @@ func show_combat(entering := false) -> void:
 
 	var hint := journal[-1] if not journal.is_empty() else ""
 	if my_turn:
-		hint = "Choisissez une carte, ou passez."
-		if selected >= 0:
+		hint = "Choisissez une carte, ou passez." if game.can_pass(ME) else "Merlin vous oblige à jouer une carte."
+		if kind != "":
+			hint = "" if kind in ["number", "mode", "discard"] else ASK[kind]
+		elif selected >= 0:
 			hint = "Cliquez sur une ligne jaune."
-	var last := _label(journal[-1] if my_turn and not journal.is_empty() else "", Vector2(560, 16), 16, Style.text_on(theirs), 374)
+	var foe_seen := game.players[FOE].hand.filter(func(c: Dictionary) -> bool: return c.has("seen") and not game.players[FOE].passed)
+	for i in mini(3, foe_seen.size()):
+		var chip := CardView.create(foe_seen[i], true)
+		chip.scale = Vector2.ONE * 0.44
+		chip.pivot_offset = Vector2.ZERO
+		chip.position = Vector2(634 + i * 42, 14)
+		chip.tooltip_text = "Dans la main adverse : " + chip.tooltip_text
+		screen.add_child(chip)
+	var room := 374.0 - (42.0 * mini(3, foe_seen.size()) + 76 if not foe_seen.is_empty() else 0.0)
+	if game.players[FOE].passed:
+		room = 250
+	var last := _label(journal[-1] if my_turn and not journal.is_empty() else "", Vector2(934 - room, 8), 14, Style.text_on(theirs), room)
 	last.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	var help := _label(hint, Vector2(560, 474), 16, ink, 374)
 	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	if hint.length() > 42:
+		help.add_theme_font_size_override("font_size", 13)
+		help.position.y = 466
 	_score_label(FOE, Vector2(958, 108), 88)
 	_score_label(ME, Vector2(958, 300), 104)
 	var pass_button := _button("Passer", Rect2(1002, 624, 244, 66), _do_pass.bind(ME), true)
-	pass_button.disabled = not my_turn
+	pass_button.disabled = not my_turn or not game.can_pass(ME)
 	pass_button.tooltip_text = "Vos 3 meilleures cartes non jouées\nseront gardées, sauf les Recrues."
 	_side_controls()
+	if guessing:
+		_ask_number("Pinocchio cache sa Force. Laquelle ?", func(value: int) -> void: _do_guess(ME, value))
+	elif kind == "number":
+		_ask_number(ASK.number, answer)
+	elif kind == "mode":
+		_question(ASK.mode, 150)
+		_button("+3 Force", Rect2(230, 124, 220, 58), answer.bind(0), true)
+		_button("Retour en main (-2)", Rect2(480, 124, 260, 58), answer.bind(1), true)
+	elif kind == "discard":
+		_question(ASK.discard, 174 if choices.size() <= 10 else 290)
+		fx.duel = choices.size() <= 10  # la fenêtre recouvre la ligne de combat
+		for i in choices:
+			var card := CardView.create(game.players[ME].discard[i], false, 0.53)
+			card.brief = true
+			card.position = Vector2(66 + (i % 10) * 84, 104 + (i / 10) * 114)
+			card.clicked.connect(answer.bind(i))
+			screen.add_child(card)
+
+
+## Fenêtre posée sur les lignes adverses, sous laquelle on répond à une question.
+func _question(text: String, height: float) -> void:
+	var panel := _panel(Rect2(40, 58, 884, height))
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	_label(text, Vector2(66, 62), 26, Style.INK)
+
+
+func _ask_number(text: String, action: Callable) -> void:
+	_question(text, 150)
+	for value in range(3, 9):
+		_button(str(value), Rect2(130 + (value - 3) * 118, 106, 96, 54), action.bind(value), true)
+	_label("Si la Force est devinée, Pinocchio tombe à 0.", Vector2(66, 172), 15, Style.INK)
 
 
 ## Le total d'un camp, qui compte jusqu'à sa nouvelle valeur.
@@ -779,7 +979,7 @@ func _score_label(side: int, pos: Vector2, font_size: int) -> void:
 	score_labels[side] = l
 	if score_tweens[side]:
 		score_tweens[side].kill()
-	var goal := game.score(side)
+	var goal := game.score(side, ME)
 	if roundi(shown_scores[side]) == goal:
 		shown_scores[side] = goal
 		return
@@ -796,7 +996,7 @@ func _count_score(value: float, side: int, l: Label) -> void:
 		l.text = str(roundi(value))
 
 
-func _names(ids: Array[String]) -> String:
+func _names(ids: Array) -> String:
 	var names: Array[String] = []
 	for id in ids:
 		names.append(CardDB.get_card(id).name)
@@ -810,6 +1010,8 @@ func _kept_text(side: int) -> String:
 func _combat_details(side: int) -> String:
 	var p := game.players[side]
 	var text := "Main : %d   Dépense : %d" % [p.hand.size(), p.spent]
+	if side == ME:
+		text = "Dépense : %d   Défausse : %d" % [p.spent, p.discard.size()]
 	return text + ("   A passé" if p.passed else "")
 
 
@@ -835,7 +1037,7 @@ func _show_result() -> void:
 	_slide(words, Vector2(-760, 0), 0.38, 0.12)
 
 	var income: Dictionary = result.income[ME]
-	var lines := "Puissance : %d à %d. Manches : %d à %d." % [result.scores[ME], result.scores[FOE], game.players[ME].wins, game.players[FOE].wins]
+	var lines := "Force : %d à %d. Manches : %d à %d." % [result.scores[ME], result.scores[FOE], game.players[ME].wins, game.players[FOE].wins]
 	if result.tie:
 		lines += "\nÉgalité : la manche va au moins dépensier, puis au premier à avoir passé."
 	if over:
@@ -845,15 +1047,9 @@ func _show_result() -> void:
 	else:
 		lines += "\n%s : +%d braises" % ["Victoire" if won else "Défaite", income.base]
 		if income.kills > 0:
-			lines += "\nUnités détruites : +%d" % income.kills
-		if income.spies > 0:
-			lines += "\nEspion : +%d" % income.spies
-		if income.trades > 0:
-			lines += "\nMarchand : +%d" % income.trades
-		if income.theft != 0:
-			lines += "\nVoleur : %+d" % income.theft
+			lines += "\nCartes éliminées : +%d" % income.kills
 		lines += "\nRéserve : %d braises" % game.players[ME].embers
-		lines += "\nCartes gardées : %s" % _names(game.players[ME].kept)
+		lines += "\nCartes gardées : %s" % _names(game.players[ME].kept.map(func(c: Dictionary) -> String: return c.id))
 	var panel := _panel(Rect2(62, 290, 560, 290))
 	var details := _label(lines, Vector2(88, 306), 18, Style.INK, 510)
 	panel.size.y = details.get_line_count() * (details.get_line_height() + 3) + 34
@@ -872,7 +1068,7 @@ func _best_unit(side: int) -> String:
 	var best_power := 0
 	for i in game.boards[side].size():
 		var id: String = game.boards[side][i].id
-		if id != CardDB.RECRUIT and game.unit_power(side, i) > best_power:
+		if CardDB.is_hero(id) and game.unit_power(side, i) > best_power:
 			best_power = game.unit_power(side, i)
 			best = id
 	return best
