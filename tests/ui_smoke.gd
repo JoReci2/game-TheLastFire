@@ -12,8 +12,8 @@ func _initialize() -> void:
 	shots = args[0] if args.size() > 0 else ""
 	seed(4)
 	main = load("res://scenes/main.tscn").instantiate()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_ui.json"))
 	main.progress = Progress.new("user://test_ui.json")
-	main.progress.reset()
 	root.add_child(main)
 	run()
 
@@ -58,11 +58,6 @@ func press(text: String) -> void:
 	await click(buttons[0])
 
 
-func press_starting(text: String) -> void:
-	var buttons := find(Button, func(b: Button) -> bool: return b.text.begins_with(text))
-	await click(buttons[0])
-
-
 func run() -> void:
 	await wait(10)
 	await press("Normal")
@@ -74,30 +69,26 @@ func run() -> void:
 	await press("Comment jouer")
 	await shot("2_regles")
 	await press("Retour")
-	# Un match gagné : on débloque l'Archer depuis l'écran des clans, puis on joue avec tout.
-	main.progress.record_match(true)
-	await press_starting("Mes clans")
-	await shot("2_clans")
-	var locks := find(Button, func(b: Button) -> bool: return b.text == "Débloquer")
-	await click(locks[1])
-	if main.progress.active != (["archer"] as Array[String]):
-		printerr("Déblocage incorrect : ", main.progress.active)
-		quit(1)
-		return
-	await press("Retirer")
-	await press("Activer")
-	if main.progress.active != (["archer"] as Array[String]):
-		printerr("Activation incorrecte : ", main.progress.active)
-		quit(1)
-		return
-	for id in ["marchand", "capitaine", "sentinelle", "dryade", "gardien", "canonnier", "voleur", "enjoleuse"]:
-		main.progress.record_match(true)
-		main.progress.unlock(id)
-	for race in ["Humains", "Nains", "Elfes des bois", "Elfes noirs"]:
-		await press_starting(race)
-		await shot("2_clan_" + race)
+	await press("Voir les decks")
+	await shot("2_deck_alliance")
+	await press("L'Ombre")
+	await shot("2_deck_ombre")
+	await press("L'Alliance")
 	await press("Menu")
+	await press("L'Ombre")
 	await press("Jouer contre l'ordinateur")
+	if main.game.players[0].deck_id != CardDB.SHADOW or main.game.players[1].deck_id != CardDB.ALLIANCE:
+		printerr("Decks incorrects")
+		quit(1)
+		return
+	for i in [9, 2, 2, 5]:  # la 3e carte est choisie, retirée puis remplacée
+		await click(find(CardView, func(_c: CardView) -> bool: return true)[i])
+	await shot("3_elimination")
+	await press("Valider")
+	if main.game.players[1].removed != (["champion", "chevalier"] as Array[String]) or main.game.players[0].removed.size() != 2:
+		printerr("Élimination incorrecte : ", main.game.players[1].removed, main.game.players[0].removed)
+		quit(1)
+		return
 	Engine.time_scale = 4.0
 	var steps := 0
 	while main.game.phase != MatchState.Phase.OVER and steps < 3000:
@@ -142,6 +133,4 @@ func run() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_ui.json"))
 	var ok: bool = main.game.phase == MatchState.Phase.OVER
 	print("Interface : match %s en %d manches" % ["terminé" if ok else "BLOQUÉ", main.game.round_number])
-	main.show_clans()
-	await shot("7_clans_fin")
 	quit(0 if ok else 1)

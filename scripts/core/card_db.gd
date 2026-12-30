@@ -3,18 +3,19 @@ extends RefCounted
 ## Toutes les cartes du jeu. Pour rééquilibrer une carte, c'est ici.
 
 const RECRUIT := "recrue"
-const BASE_COPIES := 5
-const SPECIALTY_COPIES := 2
+const MAX_BANS := 2  ## cartes que chaque joueur peut retirer du deck adverse
 
-const MAX_ACTIVE := 2  ## spécialités actives par clan
+const ALLIANCE := "alliance"
+const SHADOW := "ombre"
 
-const RACES := {
-	"humain": {"plural": "Humains", "specialties": ["guerrier", "archer", "marchand", "milicien", "chevalier", "capitaine"]},
-	"nain": {"plural": "Nains", "specialties": ["etendard", "champion", "gardien", "forgeron", "rempart", "canonnier"]},
-	"elfe_bois": {"plural": "Elfes des bois",
-		"specialties": ["sentinelle", "druide", "chanteuse", "dryade", "embusque", "semeuse"]},
-	"elfe_noir": {"plural": "Elfes noirs",
-		"specialties": ["espion", "pyromancien", "empoisonneur", "voleur", "sacrificateur", "enjoleuse"]},
+## Les deux decks : 14 cartes, un exemplaire de chacune.
+const DECKS := {
+	"alliance": {"name": "L'Alliance", "side": "Les gentils : humains et nains", "cards": [
+		"humain", "guerrier", "archer", "marchand", "milicien", "chevalier", "capitaine",
+		"nain", "etendard", "champion", "gardien", "forgeron", "rempart", "canonnier"]},
+	"ombre": {"name": "L'Ombre", "side": "Les méchants : elfes noirs et elfes des bois", "cards": [
+		"elfe_noir", "espion", "pyromancien", "empoisonneur", "voleur", "sacrificateur", "enjoleuse",
+		"elfe_bois", "sentinelle", "druide", "chanteuse", "dryade", "embusque", "semeuse"]},
 }
 
 ## Chaque effet est appliqué dans MatchState, à la pose (_apply_card) ou au calcul de la puissance (unit_power).
@@ -57,19 +58,19 @@ const CARDS := {
 		"text": "Gèle sa ligne : moitié de puissance dans les deux camps."},
 	"chanteuse": {"name": "Chanteuse", "race": "elfe_bois", "cost": 2, "power": 5, "effect": "choir",
 		"text": "+1 à vos autres elfes des bois, sur les deux lignes."},
-	"dryade": {"name": "Dryade", "race": "elfe_bois", "cost": 3, "power": 5, "effect": "grow",
+	"dryade": {"name": "Dryade", "race": "elfe_bois", "cost": 3, "power": 6, "effect": "grow",
 		"text": "+1 à chaque carte que vous jouez ensuite."},
 	"embusque": {"name": "Embusqué", "race": "elfe_bois", "cost": 3, "power": 5, "effect": "ambush",
 		"text": "+5 si l'adversaire a déjà passé."},
 	"semeuse": {"name": "Semeuse", "race": "elfe_bois", "cost": 2, "power": 4, "effect": "seed",
 		"text": "Ajoute un Elfe des bois à vos cartes gardées."},
-	"elfe_noir": {"name": "Elfe noir", "race": "elfe_noir", "cost": 4, "power": 10, "effect": "",
+	"elfe_noir": {"name": "Elfe noir", "race": "elfe_noir", "cost": 4, "power": 11, "effect": "",
 		"text": ""},
 	"espion": {"name": "Espion", "race": "elfe_noir", "cost": 1, "power": 3, "effect": "spy",
 		"text": "Posé chez l'adversaire : +4 braises après la manche."},
 	"pyromancien": {"name": "Pyromancien", "race": "elfe_noir", "cost": 4, "power": 0, "effect": "burn",
 		"text": "Sort : détruit l'unité adverse la plus forte."},
-	"empoisonneur": {"name": "Empoisonneur", "race": "elfe_noir", "cost": 3, "power": 5, "effect": "poison",
+	"empoisonneur": {"name": "Empoisonneur", "race": "elfe_noir", "cost": 3, "power": 6, "effect": "poison",
 		"text": "-3 à l'unité adverse la plus forte."},
 	"voleur": {"name": "Voleur", "race": "elfe_noir", "cost": 2, "power": 4, "effect": "steal",
 		"text": "Vole 2 braises à l'adversaire après la manche."},
@@ -97,21 +98,11 @@ static func is_spell(id: String) -> bool:
 	return CARDS[id].effect == "burn"
 
 
-static func all_specialties() -> Array[String]:
+static func other_deck(deck: String) -> String:
+	return SHADOW if deck == ALLIANCE else ALLIANCE
+
+
+static func deck_cards(deck: String) -> Array[String]:
 	var list: Array[String] = []
-	for race: String in RACES:
-		list.append_array(RACES[race].specialties)
+	list.assign(DECKS[deck].cards)
 	return list
-
-
-## Le paquet de base compte 5 exemplaires de chaque race ; chaque spécialité active y ajoute 2 cartes.
-static func build_deck(active: Array) -> Array[String]:
-	var deck: Array[String] = []
-	for race: String in RACES:
-		for i in BASE_COPIES:
-			deck.append(race)
-		for id: String in RACES[race].specialties:
-			if id in active:
-				for i in SPECIALTY_COPIES:
-					deck.append(id)
-	return deck

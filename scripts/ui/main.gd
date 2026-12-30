@@ -18,7 +18,7 @@ COMBAT. Chacun son tour, posez une carte ou passez. Après avoir passé, vous ne
 
 GARDER. Jusqu'à 3 cartes achetées et non jouées restent pour la manche suivante. Passer tôt, c'est économiser.
 
-CLANS. Chaque match gagné débloque une spécialité de votre choix, parmi 6 par clan. Activez-en 2 par clan au plus : chacune ajoute 2 cartes à votre paquet.
+DECKS. L'Alliance et l'Ombre ont 14 cartes différentes, toutes disponibles. Avant le match, chacun retire 2 cartes du deck adverse.
 
 ÉGALITÉ. La manche va au moins dépensier, puis au premier à avoir passé."""
 
@@ -26,6 +26,8 @@ var game: MatchState
 var ai: AiPlayer
 var timed := true
 var picks: Array[int] = []
+var bans: Array[String] = []
+var ban_left := 0.0
 var selected := -1
 var buy_left := 0.0
 var clocks: Array[float] = [0.0, 0.0]
@@ -38,9 +40,7 @@ var last_side := -1
 var screen: Control
 var clock_label: Label
 var quit_dialog: ConfirmationDialog
-var reset_dialog: ConfirmationDialog
 var progress := Progress.new()
-var clan := "humain"  ## clan affiché dans « Mes clans »
 
 
 func _ready() -> void:
@@ -66,13 +66,6 @@ func _ready() -> void:
 	quit_dialog.cancel_button_text = "Continuer à jouer"
 	quit_dialog.confirmed.connect(show_menu)
 	add_child(quit_dialog)
-	reset_dialog = ConfirmationDialog.new()
-	reset_dialog.title = "Tout recommencer"
-	reset_dialog.dialog_text = "Toutes vos spécialités seront à nouveau verrouillées."
-	reset_dialog.ok_button_text = "Recommencer"
-	reset_dialog.cancel_button_text = "Annuler"
-	reset_dialog.confirmed.connect(func() -> void: progress.reset(); show_clans())
-	add_child(reset_dialog)
 	show_menu()
 
 
@@ -80,6 +73,13 @@ func _process(delta: float) -> void:
 	if game == null or quit_dialog.visible:
 		return
 	match game.phase:
+		MatchState.Phase.BAN:
+			if timed:
+				ban_left -= delta
+				if ban_left <= 0:
+					confirm_bans()
+					return
+			_update_clock(ban_left)
 		MatchState.Phase.BUY:
 			if timed:
 				buy_left -= delta
@@ -117,19 +117,35 @@ func _update_clock(seconds: float) -> void:
 
 func start_match(with_clock: bool) -> void:
 	timed = with_clock
-	# L'adversaire reçoit autant de spécialités que vous, choisies au hasard.
-	var draw := RandomNumberGenerator.new()
-	draw.randomize()
-	game = MatchState.new(-1, [progress.active, Progress.random_loadout(progress.active.size(), draw)])
+	game = MatchState.new(-1, [progress.deck, CardDB.other_deck(progress.deck)])
 	ai = AiPlayer.new(FOE, -1, progress.level)
-	_begin_buy()
+	bans = []
+	ban_left = MatchState.BAN_SECONDS
+	show_ban()
+
+
+func toggle_ban(id: String) -> void:
+	var next := bans.duplicate()
+	if id in next:
+		next.erase(id)
+	else:
+		next.append(id)
+	if game.can_ban(ME, next):
+		bans = next
+		show_ban()
+
+
+func confirm_bans() -> void:
+	if game.ban(ME, bans):
+		game.ban(FOE, ai.choose_bans(game))
+		_begin_buy()
 
 
 func _begin_buy() -> void:
 	picks = []
 	journal = []
 	last_side = -1
-	buy_left = MatchState.BUY_SECONDS + (MatchState.INTRO_SECONDS if game.round_number == 1 else 0.0)
+	buy_left = MatchState.BUY_SECONDS
 	show_buy()
 
 
@@ -303,27 +319,33 @@ func show_menu() -> void:
 	var title := _label("The Last Fire", Vector2(0, 262), 60, CREAM)
 	title.size.x = 1280
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var sub := _label("Quatre clans, une dernière flamme.", Vector2(0, 344), 18, MUTED)
+	var sub := _label("Deux camps, une dernière flamme.", Vector2(0, 344), 18, MUTED)
 	sub.size.x = 1280
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_button("Jouer contre l'ordinateur", Rect2(490, 386, 300, 48), start_match.bind(true), true)
+	_button("Jouer contre l'ordinateur", Rect2(490, 376, 300, 46), start_match.bind(true), true)
 	for level: int in AiPlayer.LEVELS:
-		var choice := _button(AiPlayer.LEVELS[level].name, Rect2(490 + level * 102, 442, 96, 40), _choose_level.bind(level))
+		var choice := _button(AiPlayer.LEVELS[level].name, Rect2(490 + level * 102, 427, 96, 43), _choose_level.bind(level))
 		if level == progress.level:
-			var box: StyleBoxFlat = theme.get_stylebox("normal", "Button").duplicate()
-			box.border_color = GOLD
-			box.set_border_width_all(2)
-			choice.add_theme_stylebox_override("normal", box)
-			choice.add_theme_color_override("font_color", GOLD)
-	_button("Jouer sans chrono", Rect2(490, 500, 300, 42), start_match.bind(false))
-	_button("Comment jouer", Rect2(490, 600, 300, 42), show_rules)
-	_button("Mes clans" if progress.pending == 0 else "Mes clans : %d à débloquer" % progress.pending, Rect2(490, 550, 300, 42), show_clans)
-	_button("Quitter", Rect2(490, 650, 300, 42), func() -> void: get_tree().quit())
+			_mark_chosen(choice)
+	_deck_choice(Vector2(490, 475))
+	_button("Jouer sans chrono", Rect2(490, 528, 300, 43), start_match.bind(false))
+	_button("Comment jouer", Rect2(490, 622, 300, 43), show_rules)
+	_button("Voir les decks", Rect2(490, 575, 300, 43), show_decks)
+	_button("Quitter", Rect2(490, 669, 300, 43), func() -> void: get_tree().quit())
 
 
 func _choose_level(level: int) -> void:
 	progress.set_level(level)
 	show_menu()
+
+
+func _choose_deck(deck: String) -> void:
+	var in_menu := not screen.has_meta("decks")
+	progress.set_deck(deck)
+	if in_menu:
+		show_menu()
+	else:
+		show_decks()
 
 
 func show_rules() -> void:
@@ -333,87 +355,62 @@ func show_rules() -> void:
 	_button("Retour", Rect2(240, 620, 200, 48), show_menu, true)
 
 
-func show_clans() -> void:
+## Les 14 cartes d'un deck, sur deux rangées.
+func _deck_grid(deck: String, top: float) -> Array[CardView]:
+	var views: Array[CardView] = []
+	var ids := CardDB.deck_cards(deck)
+	for i in ids.size():
+		var card := CardView.create(ids[i])
+		card.position = Vector2(168 + (i % 7) * 136, top + (i / 7) * 184)
+		screen.add_child(card)
+		views.append(card)
+	return views
+
+
+func show_decks() -> void:
 	game = null
 	_new_screen()
-	_label("Mes clans", Vector2(40, 20), 34)
-	var status := "Gagnez un match pour débloquer une spécialité."
-	if progress.pending > 0:
-		status = "Spécialités à débloquer : %d. Choisissez dans le clan que vous voulez." % progress.pending
-	elif progress.remaining() == 0:
-		status = "Toutes les spécialités sont débloquées."
-	_label(status, Vector2(40, 68), 18, GOLD if progress.pending > 0 else MUTED)
-	_label("Matchs gagnés : %d sur %d\nCartes dans le paquet : %d" % [progress.won, progress.played,
-		CardDB.build_deck(progress.active).size()], Vector2(1000, 30), 16, MUTED)
-
-	var races: Array = CardDB.RACES.keys()
-	for i in races.size():
-		var info: Dictionary = CardDB.RACES[races[i]]
-		var tab := _button("%s  %d/%d" % [info.plural, progress.unlocked_in(races[i]).size(), info.specialties.size()],
-			Rect2(40 + i * 304, 112, 288, 48), _open_clan.bind(races[i]))
-		var box: StyleBoxFlat = theme.get_stylebox("normal", "Button").duplicate()
-		var tint: Color = CardView.TINTS[races[i]]
-		box.bg_color = Color("241c1e").lerp(tint, 0.6 if races[i] == clan else 0.15)
-		box.border_color = GOLD if races[i] == clan else tint
-		box.set_border_width_all(2)
-		tab.add_theme_stylebox_override("normal", box)
-		var active_names: Array[String] = []
-		for id: String in progress.active_in(races[i]):
-			active_names.append(CardDB.get_card(id).name)
-		_label("Actives : " + (", ".join(active_names) if not active_names.is_empty() else "aucune"),
-			Vector2(44 + i * 304, 164), 13, MUTED)
-
-	_label("Carte de base", Vector2(40, 214), 16, MUTED)
-	_label("Spécialités : 2 actives au plus par clan, 2 exemplaires chacune", Vector2(220, 214), 16, MUTED)
-	var base := CardView.create(clan)
-	base.position = Vector2(40, 250)
-	base.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	screen.add_child(base)
-	var specialties: Array = CardDB.RACES[clan].specialties
-	for i in specialties.size():
-		var id: String = specialties[i]
-		var left := 220.0 + i * 172
-		var card := CardView.create(id)
-		card.position = Vector2(left, 250)
-		card.highlighted = id in progress.active
-		card.disabled = id not in progress.unlocked and progress.pending == 0
+	screen.set_meta("decks", true)
+	_label("Les deux decks", Vector2(168, 24), 34)
+	_label("14 cartes chacun, toutes disponibles. Vous jouez le deck choisi, l'ordinateur joue l'autre.", Vector2(168, 72), 16, MUTED)
+	_deck_choice(Vector2(168, 108))
+	_label(CardDB.DECKS[progress.deck].side, Vector2(168, 164), 16, GOLD)
+	for card in _deck_grid(progress.deck, 196):
 		card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		screen.add_child(card)
-		var spot := Rect2(left, 434, 128, 44)
-		if id in progress.active:
-			_button("Retirer", spot, _toggle.bind(id))
-		elif id in progress.unlocked:
-			var activate := _button("Activer", spot, _toggle.bind(id), true)
-			activate.disabled = not progress.can_activate(id)
-			if activate.disabled:
-				activate.tooltip_text = "Retirez d'abord une spécialité active de ce clan."
-		elif progress.pending > 0:
-			_button("Débloquer", spot, _unlock.bind(id), true)
-		else:
-			var tag := _label("Verrouillée", Vector2(left, 442), 14, MUTED)
-			tag.size.x = CardView.FULL.x
-			tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_label("Débloquer donne plus de choix, pas un paquet plus fort. L'adversaire joue toujours avec autant de spécialités actives que vous.",
-		Vector2(40, 520), 16, MUTED, 1100)
-	_button("Jouer", Rect2(40, 630, 220, 52), start_match.bind(timed), true)
-	_button("Menu", Rect2(276, 630, 160, 52), show_menu)
-	var reset := _button("Tout recommencer", Rect2(1040, 630, 200, 52), func() -> void: reset_dialog.popup_centered())
-	reset.disabled = progress.played == 0
+	_button("Jouer", Rect2(168, 630, 220, 52), start_match.bind(timed), true)
+	_button("Menu", Rect2(404, 630, 160, 52), show_menu)
+	_label("Matchs gagnés : %d sur %d" % [progress.won, progress.played], Vector2(880, 646), 16, MUTED)
 
 
-func _open_clan(race: String) -> void:
-	clan = race
-	show_clans()
+func _deck_choice(pos: Vector2) -> void:
+	var ids := CardDB.DECKS.keys()
+	for i in ids.size():
+		var choice := _button(CardDB.DECKS[ids[i]].name, Rect2(pos + Vector2(i * 153, 0), Vector2(147, 43)), _choose_deck.bind(ids[i]))
+		if ids[i] == progress.deck:
+			_mark_chosen(choice)
 
 
-func _unlock(id: String) -> void:
-	if progress.unlock(id):
-		show_clans()
+func _mark_chosen(choice: Button) -> void:
+	var box: StyleBoxFlat = theme.get_stylebox("normal", "Button").duplicate()
+	box.border_color = GOLD
+	box.set_border_width_all(2)
+	choice.add_theme_stylebox_override("normal", box)
+	choice.add_theme_color_override("font_color", GOLD)
 
 
-func _toggle(id: String) -> void:
-	if progress.toggle(id):
-		show_clans()
+func show_ban() -> void:
+	_new_screen()
+	var deck := game.players[FOE].deck_id
+	_label("Retirez 2 cartes du deck adverse", Vector2(168, 24), 34)
+	_label("%s jouera sans ces cartes pendant tout le match. L'adversaire fait de même avec votre deck." % CardDB.DECKS[deck].name,
+		Vector2(168, 72), 16, MUTED)
+	for card in _deck_grid(deck, 130):
+		card.selected = card.id in bans
+		card.disabled = not card.selected and bans.size() >= CardDB.MAX_BANS
+		card.clicked.connect(toggle_ban.bind(card.id))
+	_label("Cartes retirées : %d sur %d" % [bans.size(), CardDB.MAX_BANS], Vector2(168, 540), 20, GOLD)
+	_button("Valider", Rect2(168, 590, 260, 56), confirm_bans, true)
+	_side_controls()
 
 
 func show_buy() -> void:
@@ -422,7 +419,10 @@ func show_buy() -> void:
 	var cost := game.offer_cost(ME, picks)
 	_bar(FOE, Vector2(20, 14), _kept_text(FOE))
 	_label("Manche %d : composez votre main" % game.round_number, Vector2(24, 72), 28)
-	_label("Les places vides deviennent des Recrues gratuites. Les braises restantes sont conservées.", Vector2(24, 112), 16, MUTED)
+	_label("Les places vides deviennent des Recrues gratuites. Les braises restantes sont conservées.", Vector2(24, 106), 16, MUTED)
+
+	_label("Retirées de votre deck : %s.   Du deck adverse : %s." % [_names(p.removed), _names(game.players[FOE].removed)],
+		Vector2(24, 127), 14, MUTED)
 
 	for i in p.offer.size():
 		var card := CardView.create(p.offer[i])
@@ -527,6 +527,13 @@ func show_combat() -> void:
 	_side_controls()
 
 
+func _names(ids: Array[String]) -> String:
+	var names: Array[String] = []
+	for id in ids:
+		names.append(CardDB.get_card(id).name)
+	return ", ".join(names) if not names.is_empty() else "aucune"
+
+
 func _kept_text(side: int) -> String:
 	return "Cartes gardées : %d" % game.players[side].kept.size()
 
@@ -564,14 +571,6 @@ func _show_result() -> void:
 	if result.tie:
 		_label("Égalité départagée par la dépense, puis par le premier à passer.", Vector2(36, 114), 14, MUTED, 0, panel)
 	if over:
-		if progress.pending > 0:
-			_label("Vous pouvez débloquer une spécialité pour l'un de vos clans.", Vector2(36, 156), 18, GOLD, 528, panel)
-			_button("Choisir une spécialité", Rect2(36, 330, 250, 54), show_clans, true, panel)
-			_button("Rejouer", Rect2(306, 330, 120, 54), start_match.bind(timed), false, panel)
-			_button("Menu", Rect2(442, 330, 120, 54), show_menu, false, panel)
-			return
-		if progress.remaining() > 0:
-			_label("Gagnez un match pour débloquer une spécialité.", Vector2(36, 156), 18, Color("e3d6ca"), 528, panel)
 		if not won and progress.level > AiPlayer.Level.EASY:
 			_label("Trop difficile ? Vous pouvez baisser le niveau dans le menu.", Vector2(36, 216), 16, MUTED, 528, panel)
 		_button("Rejouer", Rect2(36, 330, 250, 54), start_match.bind(timed), true, panel)
@@ -582,15 +581,12 @@ func _show_result() -> void:
 	if income.kills > 0:
 		lines += "\nUnités détruites : +%d" % income.kills
 	if income.spies > 0:
-		lines += "\nContrebandier : +%d" % income.spies
+		lines += "\nEspion : +%d" % income.spies
 	if income.trades > 0:
 		lines += "\nMarchand : +%d" % income.trades
 	if income.theft != 0:
 		lines += "\nVoleur : %+d" % income.theft
 	lines += "\nRéserve : %d braises" % game.players[ME].embers
-	var names: Array[String] = []
-	for id in game.players[ME].kept:
-		names.append(CardDB.get_card(id).name)
-	lines += "\nCartes gardées : %s" % (", ".join(names) if not names.is_empty() else "aucune")
+	lines += "\nCartes gardées : %s" % _names(game.players[ME].kept)
 	_label(lines, Vector2(36, 146), 18, Color("e3d6ca"), 528, panel)
 	_button("Manche suivante", Rect2(36, 330, 250, 54), next_round, true, panel)

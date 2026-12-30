@@ -1,7 +1,7 @@
 # TheLastFire
 
 Jeu de cartes 1v1 inspiré du Gwent, avec une économie entre les manches inspirée de Counter-Strike et Valorant.
-Quatre races, 6 spécialités par clan, une à débloquer à chaque match gagné et 2 actives par clan au plus. Cette première version se joue sur Mac contre l'ordinateur.
+Deux decks de 14 cartes, l'Alliance (gentils) et l'Ombre (méchants). Avant le match, chaque joueur retire jusqu'à 2 cartes du deck adverse. Toutes les cartes sont disponibles dès le départ. Le jeu se joue sur Mac contre l'ordinateur.
 
 ## Lancer le jeu
 
@@ -16,16 +16,17 @@ godot --headless -s res://tests/idle_match.gd  # les chronos terminent un match 
 godot -s res://tests/ui_smoke.gd               # un match entier à la souris dans l'interface
 ```
 
-Mesurer l'équilibre d'une spécialité, ou d'un nombre de spécialités, contre un paquet de base :
+Mesurer l'équilibre entre les deux decks : 1000 matchs au niveau Difficile (2), avec les éliminations choisies par
+l'ordinateur, tirées au sort (`hasard`) ou détaillées carte par carte (`detail`) :
 
 ```sh
-godot --headless -s res://tests/balance.gd -- 1000 archer druide 8
+godot --headless -s res://tests/balance.gd -- 1000 2 detail
 ```
 
-Mesurer la difficulté : 600 matchs d'un joueur occasionnel simulé contre le niveau Facile (0), sans spécialité (0) :
+Mesurer la difficulté : 600 matchs d'un joueur occasionnel simulé contre le niveau Facile (0), avec l'Alliance :
 
 ```sh
-godot --headless -s res://tests/difficulty.gd -- 600 0 0
+godot --headless -s res://tests/difficulty.gd -- 600 0 alliance
 ```
 
 ## Exporter l'application Mac
@@ -41,5 +42,5 @@ lancement, macOS la bloque. Il faut alors l'autoriser dans Réglages Système > 
 
 - `scripts/core/` : règles, cartes et adversaire, sans affichage. Équilibrer une carte : `card_db.gd`. Équilibrer
   l'économie et les chronos : constantes de `match_state.gd`.
-- `scripts/core/progress.gd` : spécialités débloquées, sauvegardées d'un match à l'autre.
+- `scripts/core/progress.gd` : deck et niveau choisis, résultats, conservés d'un match à l'autre.
 - `scripts/ui/` : écrans et dessin des cartes (visuels provisoires).

@@ -23,6 +23,8 @@ func check(actual: Variant, expected: Variant, label: String) -> void:
 ## Prépare un combat avec des mains imposées ; le joueur 0 commence.
 func combat(a: Array, b: Array) -> MatchState:
 	var m := MatchState.new(1)
+	m.ban(0, [])
+	m.ban(1, [])
 	m.starter = 0
 	m.buy(0, [])
 	m.buy(1, [])
@@ -32,13 +34,20 @@ func combat(a: Array, b: Array) -> MatchState:
 
 
 func test_deck_and_duration() -> void:
-	check(CardDB.build_deck([]).size(), 20, "paquet de base")
-	check(CardDB.build_deck(["archer", "druide"]).size(), 24, "deux spécialités actives")
+	var seen := {}
+	for id: String in CardDB.DECKS:
+		check(CardDB.deck_cards(id).size(), 14, "14 cartes par deck")
+		for card in CardDB.deck_cards(id):
+			seen[card] = true
+	check(seen.size(), 28, "28 cartes différentes")
+	check(seen.size() + 1, CardDB.CARDS.size(), "toutes les cartes servent")
 	check(MatchState.max_match_seconds() <= 600.0, true, "10 minutes au maximum")
 
 
 func test_purchase() -> void:
 	var m := MatchState.new(3)
+	m.ban(0, [])
+	m.ban(1, [])
 	m.players[0].offer.assign(["nain", "humain", "champion"])
 	check(m.buy(0, [0, 2]), false, "achat trop cher refusé")
 	check(m.buy(0, [0, 0]), false, "même carte deux fois refusée")
@@ -55,10 +64,9 @@ func test_purchase() -> void:
 func test_offer_excludes_kept() -> void:
 	for s in 50:
 		var m := MatchState.new(s)
-		m.players[0].deck.assign(CardDB.build_deck(["pyromancien"]))
-		m.players[0].kept.assign(["pyromancien", "pyromancien"])
+		m.players[0].kept.assign(["champion", "nain"])
 		m._start_buy()
-		check("pyromancien" in m.players[0].offer, false, "exemplaires gardés non proposés")
+		check("champion" in m.players[0].offer or "nain" in m.players[0].offer, false, "cartes gardées non proposées")
 
 
 func test_turns() -> void:
@@ -93,7 +101,7 @@ func test_druid() -> void:
 	m.boards[0] = [{"id": "nain", "row": 0}]
 	m.boards[1] = [{"id": "elfe_noir", "row": 0}, {"id": "elfe_noir", "row": 1}]
 	m.play(0, 0, 0)
-	check([m.score(0), m.score(1)], [4 + 3, 15], "le Druide gèle sa ligne dans les deux camps")
+	check([m.score(0), m.score(1)], [4 + 3, 6 + 11], "le Druide gèle sa ligne dans les deux camps")
 
 
 func test_burn() -> void:
@@ -180,55 +188,46 @@ func test_archer() -> void:
 	check([m.boards[1].size(), m.players[0].kills], [1, 1], "le Champion résiste à l'Archer")
 
 
+func test_bans() -> void:
+	var m := MatchState.new(1)
+	check(m.buy(0, []), false, "pas d'achat avant l'élimination")
+	check(m.ban(0, ["humain"]), false, "on ne retire pas ses propres cartes")
+	check(m.ban(0, ["espion", "espion"]), false, "même carte deux fois refusée")
+	check(m.ban(0, ["espion", "druide", "voleur"]), false, "deux cartes au plus")
+	check(m.ban(0, ["espion", "druide"]), true, "élimination valide")
+	check(m.ban(0, []), false, "une seule élimination")
+	check([m.phase, m.players[1].deck.size()], [MatchState.Phase.BAN, 14], "on attend l'autre joueur")
+	check(m.ban(1, ["champion"]), true, "une seule carte retirée")
+	check(m.phase, MatchState.Phase.BUY, "l'achat commence")
+	check([m.players[0].deck.size(), m.players[1].deck.size()], [13, 12], "cartes retirées")
+	for i in 20:
+		m._start_buy()
+		check("espion" in m.players[1].offer or "champion" in m.players[0].offer, false, "carte retirée jamais proposée")
+	for id: String in CardDB.DECKS:
+		for level: int in AiPlayer.LEVELS:
+			var n := MatchState.new(1, [id, CardDB.other_deck(id)])
+			check(AiPlayer.new(0, 3, level).choose_bans(n).size(), 2, "l'ordinateur retire 2 cartes")
+			check(n.can_ban(0, AiPlayer.new(0, 3, level).choose_bans(n)), true, "élimination de l'IA valide")
+
+
 func test_progress() -> void:
 	var path := "user://test_progression.json"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	var p := Progress.new(path)
-	check([p.unlocked.size(), p.pending], [0, 0], "départ sans spécialité")
-	check(p.unlock("archer"), false, "rien à débloquer sans victoire")
+	check([p.deck, p.level], [CardDB.ALLIANCE, AiPlayer.Level.EASY], "réglages de départ")
 	p.record_match(false)
-	check(p.pending, 0, "une défaite ne débloque rien")
 	p.record_match(true)
-	check(p.unlock("humain"), false, "une race n'est pas une spécialité")
-	check(p.unlock("archer"), true, "déblocage après une victoire")
-	check(p.unlock("guerrier"), false, "un seul déblocage par victoire")
-	var again := Progress.new(path)
-	check([again.unlocked, again.played, again.won], [["archer"] as Array[String], 2, 1], "progression relue")
-	for i in 30:
-		again.record_match(true)
-	check(again.pending, 23, "pas plus de déblocages que de spécialités")
-	for bad: String in ["{oups", "[]", '{"unlocked": ["dragon", 3, "archer", "archer"], "pending": "x"}']:
-		FileAccess.open(path, FileAccess.WRITE).store_string(bad)
-		check(Progress.new(path).unlocked.size() <= 1, true, "fichier abîmé toléré")
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
-
-
-func test_active_specialties() -> void:
-	var path := "user://test_actives.json"
-	var p := Progress.new(path)
-	p.reset()
-	for id: String in ["archer", "guerrier", "marchand", "druide"]:
-		p.record_match(true)
-		p.unlock(id)
-	check(p.active, ["archer", "guerrier", "druide"] as Array[String], "deux actives par clan au plus")
-	check(p.toggle("marchand"), false, "clan complet")
-	check(p.toggle("rempart"), false, "spécialité verrouillée")
-	p.toggle("archer")
-	check(p.level, AiPlayer.Level.EASY, "niveau Facile par défaut")
+	p.set_deck(CardDB.SHADOW)
 	p.set_level(AiPlayer.Level.HARD)
-	check(Progress.new(path).level, AiPlayer.Level.HARD, "niveau relu")
-	check(p.toggle("marchand"), true, "échange de spécialité")
-	check(Progress.new(path).active, ["guerrier", "druide", "marchand"] as Array[String], "choix relu")
-	FileAccess.open(path, FileAccess.WRITE).store_string('{"version": 1, "unlocked": ["archer", "espion"], "pending": 1, "played": 4, "won": 3}')
+	var again := Progress.new(path)
+	check([again.deck, again.level, again.played, again.won], [CardDB.SHADOW, AiPlayer.Level.HARD, 2, 1], "réglages relus")
+	FileAccess.open(path, FileAccess.WRITE).store_string('{"version": 2, "level": 1, "unlocked": ["archer"], "active": ["archer"], "pending": 1, "played": 4, "won": 3}')
 	p = Progress.new(path)
-	check([p.active, p.pending], [["archer", "espion"] as Array[String], 1], "sauvegarde 0.2 reprise")
+	check([p.level, p.played, p.won], [AiPlayer.Level.NORMAL, 4, 3], "sauvegarde 0.4 reprise")
+	for bad: String in ["{oups", "[]", '{"deck": "dragon", "level": "x"}', '{"deck": 3}']:
+		FileAccess.open(path, FileAccess.WRITE).store_string(bad)
+		check(Progress.new(path).deck, CardDB.ALLIANCE, "fichier abîmé toléré")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
-	var draw := RandomNumberGenerator.new()
-	for s in 50:
-		draw.seed = s
-		var loadout := Progress.random_loadout(8, draw)
-		var elves := loadout.filter(func(id: String) -> bool: return CardDB.get_card(id).race == "elfe_bois")
-		check([loadout.size(), elves.size()], [8, 2], "paquet adverse valide")
 
 
 ## Pose une carte face à un plateau donné et renvoie [score du joueur, score adverse].
@@ -291,15 +290,15 @@ func test_full_matches() -> void:
 	var plays := 0
 	var rounds := 0
 	for s in 200:
-		var level := s % 9
-		var draw := RandomNumberGenerator.new()
-		draw.seed = s
-		var m := MatchState.new(s, [Progress.random_loadout(level, draw), Progress.random_loadout(level, draw)])
+		var m := MatchState.new(s)
 		var ais := [AiPlayer.new(0, s, s % 3), AiPlayer.new(1, s + 1000, (s / 3) % 3)]
 		var steps := 0
 		while m.phase != MatchState.Phase.OVER and steps < 500:
 			steps += 1
 			match m.phase:
+				MatchState.Phase.BAN:
+					for i in 2:
+						m.ban(i, ais[i].choose_bans(m))
 				MatchState.Phase.BUY:
 					for i in 2:
 						if not m.buy(i, ais[i].choose_purchase(m)):

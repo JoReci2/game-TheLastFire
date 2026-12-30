@@ -1,10 +1,10 @@
 class_name MatchState
 extends RefCounted
 ## Règles d'un match, sans aucune dépendance à l'affichage.
-## Toute action passe par buy(), play() et pass_round(), qui refusent les coups
+## Toute action passe par ban(), buy(), play() et pass_round(), qui refusent les coups
 ## interdits : le futur mode en ligne pourra réutiliser cette classe telle quelle.
 
-enum Phase { BUY, COMBAT, RESULT, OVER }
+enum Phase { BAN, BUY, COMBAT, RESULT, OVER }
 
 const FRONT := 0
 const BACK := 1
@@ -26,13 +26,13 @@ const THEFT := 2
 const BUY_SECONDS := 25.0
 const COMBAT_SECONDS := 40.0
 const RESULT_SECONDS := 8.0
-const INTRO_SECONDS := 20.0
+const BAN_SECONDS := 20.0
 
 var players: Array[PlayerState] = []
 ## boards[joueur] = liste de {"id": String, "row": int}
 var boards: Array = [[], []]
 var frost: Array[bool] = [false, false]
-var phase := Phase.BUY
+var phase := Phase.BAN
 var round_number := 1
 var turn := 0
 var starter := 0
@@ -42,8 +42,8 @@ var _preview: MatchState
 var rng := RandomNumberGenerator.new()
 
 
-## loadouts : spécialités actives de chaque joueur.
-func _init(seed_value: int = -1, loadouts: Array = [[], []]) -> void:
+## decks : le deck de chaque joueur (voir CardDB.DECKS).
+func _init(seed_value: int = -1, decks: Array = [CardDB.ALLIANCE, CardDB.SHADOW]) -> void:
 	if seed_value >= 0:
 		rng.seed = seed_value
 	else:
@@ -51,10 +51,35 @@ func _init(seed_value: int = -1, loadouts: Array = [[], []]) -> void:
 	for i in 2:
 		var p := PlayerState.new()
 		p.embers = START_EMBERS
-		p.deck = CardDB.build_deck(loadouts[i])
+		p.deck_id = decks[i]
+		p.deck = CardDB.deck_cards(decks[i])
 		players.append(p)
 	starter = rng.randi_range(0, 1)
-	_start_buy()
+
+
+func can_ban(player: int, ids: Array) -> bool:
+	if phase != Phase.BAN or players[player].has_banned or ids.size() > CardDB.MAX_BANS:
+		return false
+	var seen := {}
+	for id: String in ids:
+		if id not in CardDB.DECKS[players[1 - player].deck_id].cards or seen.has(id):
+			return false
+		seen[id] = true
+	return true
+
+
+## Retire jusqu'à 2 cartes du deck adverse pour tout le match. Les deux choix se révèlent ensemble.
+func ban(player: int, ids: Array) -> bool:
+	if not can_ban(player, ids):
+		return false
+	players[player].has_banned = true
+	players[1 - player].removed.assign(ids)
+	if players[0].has_banned and players[1].has_banned:
+		for p in players:
+			for id in p.removed:
+				p.deck.erase(id)
+		_start_buy()
+	return true
 
 
 func _start_buy() -> void:
@@ -386,4 +411,4 @@ func gain_of(player: int, id: String, row: int) -> int:
 ## Durée maximale garantie par les chronos.
 static func max_match_seconds() -> float:
 	var rounds := WINS_NEEDED * 2 - 1
-	return INTRO_SECONDS + rounds * (BUY_SECONDS + 2.0 * COMBAT_SECONDS + RESULT_SECONDS)
+	return BAN_SECONDS + rounds * (BUY_SECONDS + 2.0 * COMBAT_SECONDS + RESULT_SECONDS)
