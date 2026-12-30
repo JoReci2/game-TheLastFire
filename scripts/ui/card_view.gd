@@ -130,6 +130,66 @@ func _draw_icon(effect: String, c: Vector2, r: float, color: Color) -> void:
 			for i in 4:
 				var d := Vector2.UP.rotated(i * PI / 2)
 				draw_line(c + d * r * 0.35, c + d * r * 1.1, color, w, true)
+		"trade", "steal":
+			draw_arc(c, r * 0.8, 0, TAU, 32, color, w, true)
+			draw_circle(c, r * 0.35, color, true, -1.0, true)
+			if effect == "steal":
+				draw_line(c + Vector2(-r, r), c + Vector2(r, -r), color, w * 1.3, true)
+		"rally":
+			for x: float in [-0.75, 0.0, 0.75]:
+				_draw_person(c + Vector2(x * r, 0), r * (0.8 if x == 0.0 else 0.55), color)
+		"comeback":
+			draw_colored_polygon([c + Vector2(0, -r), c + Vector2(r * 0.8, -r * 0.1), c + Vector2(r * 0.3, -r * 0.1),
+				c + Vector2(r * 0.3, r), c + Vector2(-r * 0.3, r), c + Vector2(-r * 0.3, -r * 0.1), c + Vector2(-r * 0.8, -r * 0.1)], color)
+		"kinship":
+			var star := PackedVector2Array()
+			for i in 10:
+				star.append(c + Vector2.UP.rotated(i * PI / 5) * r * (1.0 if i % 2 == 0 else 0.45))
+			draw_colored_polygon(star, color)
+		"guard":
+			draw_colored_polygon([c + Vector2(-r * 0.8, -r * 0.8), c + Vector2(r * 0.8, -r * 0.8), c + Vector2(r * 0.8, r * 0.1),
+				c + Vector2(0, r), c + Vector2(-r * 0.8, r * 0.1)], color)
+			draw_line(c + Vector2(0, -r * 0.55), c + Vector2(0, r * 0.55), Color("241c1e"), w * 1.3, true)
+			draw_line(c + Vector2(-r * 0.45, -r * 0.2), c + Vector2(r * 0.45, -r * 0.2), Color("241c1e"), w * 1.3, true)
+		"forge":
+			draw_colored_polygon([c + Vector2(-r, -r * 0.45), c + Vector2(r, -r * 0.45), c + Vector2(r * 0.35, r * 0.1), c + Vector2(r * 0.35, r * 0.45),
+				c + Vector2(r * 0.7, r * 0.8), c + Vector2(-r * 0.7, r * 0.8), c + Vector2(-r * 0.35, r * 0.45), c + Vector2(-r * 0.35, r * 0.1)], color)
+		"solo":
+			for y in 3:
+				for x in 2:
+					var shift := 0.0 if y % 2 == 0 else r * 0.3
+					draw_rect(Rect2(c + Vector2(-r + x * r * 0.9 + shift, -r * 0.75 + y * r * 0.52), Vector2(r * 0.8, r * 0.42)), color)
+		"barrage":
+			for x: float in [-0.7, 0.0, 0.7]:
+				draw_line(c + Vector2(x * r, -r), c + Vector2(x * r, r * 0.3), color, w, true)
+				draw_circle(c + Vector2(x * r, r * 0.65), r * 0.24, color, true, -1.0, true)
+		"choir":
+			for x: float in [-0.5, 0.5]:
+				draw_circle(c + Vector2(x * r - r * 0.2, r * 0.6), r * 0.3, color, true, -1.0, true)
+				draw_line(c + Vector2(x * r + r * 0.06, r * 0.6), c + Vector2(x * r + r * 0.06, -r * 0.8), color, w, true)
+			draw_line(c + Vector2(-r * 0.47, -r * 0.75), c + Vector2(r * 0.6, -r * 0.75), color, w * 1.8, true)
+		"grow":
+			draw_line(c + Vector2(0, r), c + Vector2(0, -r * 0.3), color, w * 1.2, true)
+			draw_colored_polygon([c + Vector2(0, r * 0.2), c + Vector2(-r * 0.9, -r * 0.1), c + Vector2(-r * 0.6, -r * 0.7)], color)
+			draw_colored_polygon([c + Vector2(0, -r * 0.2), c + Vector2(r * 0.9, -r * 0.5), c + Vector2(r * 0.5, -r)], color)
+		"ambush":
+			draw_colored_polygon([c + Vector2(-r, 0), c + Vector2(-r * 0.4, -r * 0.55), c + Vector2(r * 0.4, -r * 0.55), c + Vector2(r, 0),
+				c + Vector2(r * 0.4, r * 0.55), c + Vector2(-r * 0.4, r * 0.55)], color)
+			draw_circle(c, r * 0.3, Color("241c1e"), true, -1.0, true)
+		"seed":
+			for i in 3:
+				draw_circle(c + Vector2.UP.rotated(i * TAU / 3) * r * 0.55, r * 0.35, color, true, -1.0, true)
+		"poison":
+			draw_circle(c + Vector2(0, r * 0.35), r * 0.6, color, true, -1.0, true)
+			draw_colored_polygon([c + Vector2(0, -r), c + Vector2(r * 0.55, r * 0.15), c + Vector2(-r * 0.55, r * 0.15)], color)
+		"sacrifice":
+			draw_colored_polygon([c + Vector2(-r * 0.22, -r * 0.3), c + Vector2(r * 0.22, -r * 0.3), c + Vector2(0, r)], color)
+			draw_line(c + Vector2(-r * 0.55, -r * 0.35), c + Vector2(r * 0.55, -r * 0.35), color, w * 1.3, true)
+			draw_line(c + Vector2(0, -r * 0.35), c + Vector2(0, -r), color, w * 1.6, true)
+		"charm":
+			for x: float in [-0.42, 0.42]:
+				draw_circle(c + Vector2(x * r, -r * 0.3), r * 0.48, color, true, -1.0, true)
+			draw_colored_polygon([c + Vector2(-r * 0.84, -r * 0.08), c + Vector2(r * 0.84, -r * 0.08), c + Vector2(0, r * 0.95)], color)
 		"nain":
 			draw_line(c + Vector2(-r * 0.6, r), c + Vector2(r * 0.35, -r * 0.8), color, w * 1.3, true)
 			draw_colored_polygon([c + Vector2(-r * 0.25, -r * 0.95), c + Vector2(r * 0.55, -r * 0.95), c + Vector2(r, -r * 0.1),

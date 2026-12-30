@@ -1,6 +1,6 @@
 extends SceneTree
 ## Mesure l'équilibre : un joueur avec des spécialités contre un joueur sans aucune.
-## godot --headless -s res://tests/balance.gd -- <matchs> <spécialité | niveau 0-8> [...]
+## godot --headless -s res://tests/balance.gd -- <matchs> <spécialités séparées par des virgules | niveau 0-8> [...]
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -11,9 +11,10 @@ func _initialize() -> void:
 		var wins := 0
 		var first := 0
 		for s in count:
-			var extra: Array[String] = [what]
+			var extra: Array[String] = []
+			extra.assign(what.split(","))
 			if what.is_valid_int():
-				extra = Progress.random_unlocks(int(what), draw)
+				extra = Progress.random_loadout(int(what), draw)
 			var m := MatchState.new(s, [[], extra])
 			var ais := [AiPlayer.new(0, s), AiPlayer.new(1, s + 100000)]
 			var first_winner := -1

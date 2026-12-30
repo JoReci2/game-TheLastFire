@@ -7,6 +7,7 @@ const DEFAULT_PATH := "user://progression.json"
 
 var path: String
 var unlocked: Array[String] = []
+var active: Array[String] = []  ## spécialités jouées, 2 par clan au plus
 var pending := 0
 var played := 0
 var won := 0
@@ -34,12 +35,39 @@ func unlock(id: String) -> bool:
 		return false
 	unlocked.append(id)
 	pending -= 1
+	if can_activate(id):
+		active.append(id)
+	save()
+	return true
+
+
+## Débloquer élargit le choix ; seules les spécialités actives entrent dans le paquet.
+func can_activate(id: String) -> bool:
+	return id in unlocked and id not in active and active_in(CardDB.get_card(id).race).size() < CardDB.MAX_ACTIVE
+
+
+func active_in(race: String) -> Array:
+	return active.filter(func(id: String) -> bool: return CardDB.get_card(id).race == race)
+
+
+func unlocked_in(race: String) -> Array:
+	return unlocked.filter(func(id: String) -> bool: return CardDB.get_card(id).race == race)
+
+
+func toggle(id: String) -> bool:
+	if id in active:
+		active.erase(id)
+	elif can_activate(id):
+		active.append(id)
+	else:
+		return false
 	save()
 	return true
 
 
 func reset() -> void:
 	unlocked = []
+	active = []
 	pending = 0
 	played = 0
 	won = 0
@@ -51,7 +79,7 @@ func save() -> void:
 	if file == null:
 		push_warning("Progression non sauvegardée : %s" % error_string(FileAccess.get_open_error()))
 		return
-	file.store_string(JSON.stringify({"version": 1, "unlocked": unlocked, "pending": pending, "played": played, "won": won}))
+	file.store_string(JSON.stringify({"version": 2, "unlocked": unlocked, "active": active, "pending": pending, "played": played, "won": won}))
 
 
 ## Un fichier absent ou abîmé donne simplement une nouvelle progression.
@@ -68,6 +96,12 @@ func _load() -> void:
 		for id: Variant in saved:
 			if id is String and id in CardDB.all_specialties() and id not in unlocked:
 				unlocked.append(id)
+	# Les sauvegardes de la version 0.2 n'ont pas de choix : on active ce qui était débloqué.
+	var chosen: Variant = data.get("active", unlocked)
+	if chosen is Array:
+		for id: Variant in chosen:
+			if id is String and can_activate(id):
+				active.append(id)
 	pending = clampi(_number(data, "pending"), 0, remaining())
 	played = maxi(0, _number(data, "played"))
 	won = maxi(0, _number(data, "won"))
@@ -78,10 +112,15 @@ func _number(data: Dictionary, key: String) -> int:
 	return int(value) if value is float or value is int else 0
 
 
-## Autant de spécialités que le joueur, tirées au hasard : l'adversaire reste au même niveau.
-static func random_unlocks(count: int, rng: RandomNumberGenerator) -> Array[String]:
+## Des spécialités tirées au hasard, 2 par clan au plus, pour un adversaire du même niveau.
+static func random_loadout(count: int, rng: RandomNumberGenerator) -> Array[String]:
 	var pool := CardDB.all_specialties()
 	var picked: Array[String] = []
-	for i in mini(count, pool.size()):
-		picked.append(pool.pop_at(rng.randi_range(0, pool.size() - 1)))
+	var per_race := {}
+	while picked.size() < count and not pool.is_empty():
+		var id: String = pool.pop_at(rng.randi_range(0, pool.size() - 1))
+		var race: String = CardDB.get_card(id).race
+		if per_race.get(race, 0) < CardDB.MAX_ACTIVE:
+			per_race[race] = per_race.get(race, 0) + 1
+			picked.append(id)
 	return picked
