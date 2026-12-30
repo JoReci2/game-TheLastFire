@@ -18,6 +18,8 @@ COMBAT. Chacun son tour, posez une carte ou passez. Après avoir passé, vous ne
 
 GARDER. Jusqu'à 3 cartes achetées et non jouées restent pour la manche suivante. Passer tôt, c'est économiser.
 
+CLANS. Chaque match gagné débloque une spécialité de votre choix, qui ajoute 2 cartes à votre paquet.
+
 ÉGALITÉ. La manche va au moins dépensier, puis au premier à avoir passé."""
 
 var game: MatchState
@@ -36,6 +38,8 @@ var last_side := -1
 var screen: Control
 var clock_label: Label
 var quit_dialog: ConfirmationDialog
+var reset_dialog: ConfirmationDialog
+var progress := Progress.new()
 
 
 func _ready() -> void:
@@ -61,6 +65,13 @@ func _ready() -> void:
 	quit_dialog.cancel_button_text = "Continuer à jouer"
 	quit_dialog.confirmed.connect(show_menu)
 	add_child(quit_dialog)
+	reset_dialog = ConfirmationDialog.new()
+	reset_dialog.title = "Tout recommencer"
+	reset_dialog.dialog_text = "Toutes vos spécialités seront à nouveau verrouillées."
+	reset_dialog.ok_button_text = "Recommencer"
+	reset_dialog.cancel_button_text = "Annuler"
+	reset_dialog.confirmed.connect(func() -> void: progress.reset(); show_clans())
+	add_child(reset_dialog)
 	show_menu()
 
 
@@ -105,7 +116,10 @@ func _update_clock(seconds: float) -> void:
 
 func start_match(with_clock: bool) -> void:
 	timed = with_clock
-	game = MatchState.new()
+	# L'adversaire reçoit autant de spécialités que vous, choisies au hasard.
+	var draw := RandomNumberGenerator.new()
+	draw.randomize()
+	game = MatchState.new(-1, [progress.unlocked, Progress.random_unlocks(progress.unlocked.size(), draw)])
 	ai = AiPlayer.new(FOE)
 	_begin_buy()
 
@@ -185,6 +199,8 @@ func _foe_plays() -> void:
 func _after_action() -> void:
 	foe_wait = FOE_DELAY
 	auto_left = MatchState.RESULT_SECONDS
+	if game.phase == MatchState.Phase.OVER:
+		progress.record_match(game.last_result.winner == ME)
 	show_combat()
 	if game.phase in [MatchState.Phase.RESULT, MatchState.Phase.OVER]:
 		_show_result()
@@ -252,7 +268,7 @@ func show_menu() -> void:
 	game = null
 	_new_screen()
 	var flame := CPUParticles2D.new()
-	flame.position = Vector2(640, 250)
+	flame.position = Vector2(640, 210)
 	flame.amount = 90
 	flame.lifetime = 1.3
 	flame.preprocess = 2.0
@@ -283,16 +299,17 @@ func show_menu() -> void:
 	ramp.add_point(0.45, Color("e8622c"))
 	flame.color_ramp = ramp
 	screen.add_child(flame)
-	var title := _label("The Last Fire", Vector2(0, 310), 60, CREAM)
+	var title := _label("The Last Fire", Vector2(0, 262), 60, CREAM)
 	title.size.x = 1280
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var sub := _label("Deux clans, une dernière flamme.", Vector2(0, 392), 18, MUTED)
+	var sub := _label("Quatre clans, une dernière flamme.", Vector2(0, 344), 18, MUTED)
 	sub.size.x = 1280
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_button("Jouer contre l'ordinateur", Rect2(490, 450, 300, 50), start_match.bind(true), true)
-	_button("Jouer sans chrono", Rect2(490, 512, 300, 46), start_match.bind(false))
+	_button("Jouer contre l'ordinateur", Rect2(490, 398, 300, 50), start_match.bind(true), true)
+	_button("Jouer sans chrono", Rect2(490, 458, 300, 46), start_match.bind(false))
 	_button("Comment jouer", Rect2(490, 570, 300, 46), show_rules)
-	_button("Quitter", Rect2(490, 628, 300, 46), func() -> void: get_tree().quit())
+	_button("Mes clans" if progress.pending == 0 else "Mes clans : %d à débloquer" % progress.pending, Rect2(490, 514, 300, 46), show_clans)
+	_button("Quitter", Rect2(490, 626, 300, 46), func() -> void: get_tree().quit())
 
 
 func show_rules() -> void:
@@ -300,6 +317,61 @@ func show_rules() -> void:
 	_label("Comment jouer", Vector2(240, 60), 34)
 	_label(RULES, Vector2(240, 130), 18, Color("e3d6ca"), 800)
 	_button("Retour", Rect2(240, 620, 200, 48), show_menu, true)
+
+
+func show_clans() -> void:
+	game = null
+	_new_screen()
+	_label("Mes clans", Vector2(40, 24), 34)
+	var status := "Gagnez un match pour débloquer une spécialité."
+	if progress.remaining() == 0:
+		status = "Toutes les spécialités sont débloquées."
+	elif progress.pending > 0:
+		status = "Choisissez une spécialité à débloquer : %d disponible(s)." % progress.pending
+	_label(status, Vector2(40, 74), 18, GOLD if progress.pending > 0 else MUTED)
+	_label("Matchs gagnés : %d sur %d\nCartes dans le paquet : %d" % [progress.won, progress.played,
+		CardDB.build_deck(progress.unlocked).size()], Vector2(980, 30), 16, MUTED)
+	var column := 0
+	for race: String in CardDB.RACES:
+		var x := 40.0 + column * 304
+		column += 1
+		var base := CardView.create(race)
+		base.position = Vector2(x + 72, 122)
+		base.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		screen.add_child(base)
+		var paths: Array = CardDB.RACES[race]
+		for i in paths.size():
+			var id: String = paths[i]
+			var owned := id in progress.unlocked
+			var left := x + i * 144
+			var link := Line2D.new()
+			link.points = [Vector2(x + 136, 298), Vector2(left + 64, 338)]
+			link.width = 3
+			link.default_color = GOLD if owned else Color("4a3d3d")
+			link.antialiased = true
+			screen.add_child(link)
+			var card := CardView.create(id)
+			card.position = Vector2(left, 342)
+			card.selected = false
+			card.highlighted = owned
+			card.disabled = not owned and progress.pending == 0
+			card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			screen.add_child(card)
+			if not owned and progress.pending > 0:
+				_button("Débloquer", Rect2(left, 526, 128, 44), _unlock.bind(id), true)
+			else:
+				var tag := _label("Débloquée" if owned else "Verrouillée", Vector2(left, 530), 14, GOLD if owned else MUTED)
+				tag.size.x = CardView.FULL.x
+				tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_button("Jouer", Rect2(40, 630, 220, 52), start_match.bind(timed), true)
+	_button("Menu", Rect2(276, 630, 160, 52), show_menu)
+	var reset := _button("Tout recommencer", Rect2(1040, 630, 200, 52), func() -> void: reset_dialog.popup_centered())
+	reset.disabled = progress.played == 0
+
+
+func _unlock(id: String) -> void:
+	if progress.unlock(id):
+		show_clans()
 
 
 func show_buy() -> void:
@@ -368,7 +440,6 @@ func show_combat() -> void:
 		row.frozen = game.frost[line]
 		if selected >= 0:
 			match effect:
-				"frost": row.target = true
 				"spy", "burn": row.target = side == FOE
 				_: row.target = side == ME
 		row.clicked.connect(play_selected.bind(line))
@@ -451,6 +522,14 @@ func _show_result() -> void:
 	if result.tie:
 		_label("Égalité départagée par la dépense, puis par le premier à passer.", Vector2(36, 114), 14, MUTED, 0, panel)
 	if over:
+		if progress.pending > 0:
+			_label("Vous pouvez débloquer une spécialité pour l'un de vos clans.", Vector2(36, 156), 18, GOLD, 528, panel)
+			_button("Choisir une spécialité", Rect2(36, 330, 250, 54), show_clans, true, panel)
+			_button("Rejouer", Rect2(306, 330, 120, 54), start_match.bind(timed), false, panel)
+			_button("Menu", Rect2(442, 330, 120, 54), show_menu, false, panel)
+			return
+		if progress.remaining() > 0:
+			_label("Gagnez un match pour débloquer une spécialité.", Vector2(36, 156), 18, Color("e3d6ca"), 528, panel)
 		_button("Rejouer", Rect2(36, 330, 250, 54), start_match.bind(timed), true, panel)
 		_button("Menu", Rect2(306, 330, 160, 54), show_menu, false, panel)
 		return
