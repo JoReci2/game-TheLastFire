@@ -214,19 +214,18 @@ func test_progress() -> void:
 	var path := "user://test_progression.json"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	var p := Progress.new(path)
-	check([p.deck, p.level], [CardDB.ALLIANCE, AiPlayer.Level.EASY], "réglages de départ")
+	check(p.level, AiPlayer.Level.EASY, "réglages de départ")
 	p.record_match(false)
 	p.record_match(true)
-	p.set_deck(CardDB.SHADOW)
 	p.set_level(AiPlayer.Level.HARD)
 	var again := Progress.new(path)
-	check([again.deck, again.level, again.played, again.won], [CardDB.SHADOW, AiPlayer.Level.HARD, 2, 1], "réglages relus")
+	check([again.level, again.played, again.won], [AiPlayer.Level.HARD, 2, 1], "réglages relus")
 	FileAccess.open(path, FileAccess.WRITE).store_string('{"version": 2, "level": 1, "unlocked": ["archer"], "active": ["archer"], "pending": 1, "played": 4, "won": 3}')
 	p = Progress.new(path)
 	check([p.level, p.played, p.won], [AiPlayer.Level.NORMAL, 4, 3], "sauvegarde 0.4 reprise")
-	for bad: String in ["{oups", "[]", '{"deck": "dragon", "level": "x"}', '{"deck": 3}']:
+	for bad: String in ["{oups", "[]", '{"level": "x", "won": []}']:
 		FileAccess.open(path, FileAccess.WRITE).store_string(bad)
-		check(Progress.new(path).deck, CardDB.ALLIANCE, "fichier abîmé toléré")
+		check(Progress.new(path).level, AiPlayer.Level.EASY, "fichier abîmé toléré")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
 

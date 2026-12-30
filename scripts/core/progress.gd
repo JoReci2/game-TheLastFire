@@ -7,7 +7,6 @@ const DEFAULT_PATH := "user://progression.json"
 
 var path: String
 var level := AiPlayer.Level.EASY  ## difficulté choisie
-var deck := CardDB.ALLIANCE       ## deck choisi
 var played := 0
 var won := 0
 
@@ -29,17 +28,12 @@ func set_level(value: int) -> void:
 	save()
 
 
-func set_deck(value: String) -> void:
-	deck = value
-	save()
-
-
 func save() -> void:
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file == null:
 		push_warning("Progression non sauvegardée : %s" % error_string(FileAccess.get_open_error()))
 		return
-	file.store_string(JSON.stringify({"version": 3, "level": level, "deck": deck, "played": played, "won": won}))
+	file.store_string(JSON.stringify({"version": 3, "level": level, "played": played, "won": won}))
 
 
 ## Un fichier absent ou abîmé donne simplement les réglages de départ.
@@ -52,9 +46,6 @@ func _load() -> void:
 		return
 	var data: Dictionary = json.data
 	level = clampi(_number(data, "level"), 0, AiPlayer.LEVELS.size() - 1) as AiPlayer.Level
-	var saved: Variant = data.get("deck", deck)
-	if saved is String and CardDB.DECKS.has(saved):
-		deck = saved
 	played = maxi(0, _number(data, "played"))
 	won = maxi(0, _number(data, "won"))
 

@@ -18,7 +18,7 @@ COMBAT. Chacun son tour, posez une carte ou passez. Après avoir passé, vous ne
 
 GARDER. Jusqu'à 3 cartes achetées et non jouées restent pour la manche suivante. Passer tôt, c'est économiser.
 
-DECKS. L'Alliance et l'Ombre ont 14 cartes différentes, toutes disponibles. Avant le match, chacun retire 2 cartes du deck adverse.
+DECKS. L'Alliance et l'Ombre ont 14 cartes différentes. Votre camp est tiré au sort, puis chacun retire 2 cartes du deck adverse.
 
 ÉGALITÉ. La manche va au moins dépensier, puis au premier à avoir passé."""
 
@@ -27,6 +27,7 @@ var ai: AiPlayer
 var timed := true
 var picks: Array[int] = []
 var bans: Array[String] = []
+var shown_deck := CardDB.ALLIANCE  ## deck affiché dans « Les deux decks »
 var ban_left := 0.0
 var selected := -1
 var buy_left := 0.0
@@ -117,7 +118,9 @@ func _update_clock(seconds: float) -> void:
 
 func start_match(with_clock: bool) -> void:
 	timed = with_clock
-	game = MatchState.new(-1, [progress.deck, CardDB.other_deck(progress.deck)])
+	# Le camp est tiré au sort à chaque match.
+	var mine: String = CardDB.DECKS.keys().pick_random()
+	game = MatchState.new(-1, [mine, CardDB.other_deck(mine)])
 	ai = AiPlayer.new(FOE, -1, progress.level)
 	bans = []
 	ban_left = MatchState.BAN_SECONDS
@@ -327,11 +330,10 @@ func show_menu() -> void:
 		var choice := _button(AiPlayer.LEVELS[level].name, Rect2(490 + level * 102, 427, 96, 43), _choose_level.bind(level))
 		if level == progress.level:
 			_mark_chosen(choice)
-	_deck_choice(Vector2(490, 475))
-	_button("Jouer sans chrono", Rect2(490, 528, 300, 43), start_match.bind(false))
-	_button("Comment jouer", Rect2(490, 622, 300, 43), show_rules)
-	_button("Voir les decks", Rect2(490, 575, 300, 43), show_decks)
-	_button("Quitter", Rect2(490, 669, 300, 43), func() -> void: get_tree().quit())
+	_button("Jouer sans chrono", Rect2(490, 486, 300, 43), start_match.bind(false))
+	_button("Comment jouer", Rect2(490, 588, 300, 43), show_rules)
+	_button("Voir les decks", Rect2(490, 537, 300, 43), show_decks)
+	_button("Quitter", Rect2(490, 639, 300, 43), func() -> void: get_tree().quit())
 
 
 func _choose_level(level: int) -> void:
@@ -339,13 +341,9 @@ func _choose_level(level: int) -> void:
 	show_menu()
 
 
-func _choose_deck(deck: String) -> void:
-	var in_menu := not screen.has_meta("decks")
-	progress.set_deck(deck)
-	if in_menu:
-		show_menu()
-	else:
-		show_decks()
+func _open_deck(deck: String) -> void:
+	shown_deck = deck
+	show_decks()
 
 
 func show_rules() -> void:
@@ -370,24 +368,19 @@ func _deck_grid(deck: String, top: float) -> Array[CardView]:
 func show_decks() -> void:
 	game = null
 	_new_screen()
-	screen.set_meta("decks", true)
 	_label("Les deux decks", Vector2(168, 24), 34)
-	_label("14 cartes chacun, toutes disponibles. Vous jouez le deck choisi, l'ordinateur joue l'autre.", Vector2(168, 72), 16, MUTED)
-	_deck_choice(Vector2(168, 108))
-	_label(CardDB.DECKS[progress.deck].side, Vector2(168, 164), 16, GOLD)
-	for card in _deck_grid(progress.deck, 196):
+	_label("14 cartes chacun, toutes disponibles. Votre camp est tiré au sort au début de chaque match.", Vector2(168, 72), 16, MUTED)
+	var ids := CardDB.DECKS.keys()
+	for i in ids.size():
+		var tab := _button(CardDB.DECKS[ids[i]].name, Rect2(168 + i * 153, 108, 147, 43), _open_deck.bind(ids[i]))
+		if ids[i] == shown_deck:
+			_mark_chosen(tab)
+	_label(CardDB.DECKS[shown_deck].side, Vector2(168, 164), 16, GOLD)
+	for card in _deck_grid(shown_deck, 196):
 		card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_button("Jouer", Rect2(168, 630, 220, 52), start_match.bind(timed), true)
 	_button("Menu", Rect2(404, 630, 160, 52), show_menu)
 	_label("Matchs gagnés : %d sur %d" % [progress.won, progress.played], Vector2(880, 646), 16, MUTED)
-
-
-func _deck_choice(pos: Vector2) -> void:
-	var ids := CardDB.DECKS.keys()
-	for i in ids.size():
-		var choice := _button(CardDB.DECKS[ids[i]].name, Rect2(pos + Vector2(i * 153, 0), Vector2(147, 43)), _choose_deck.bind(ids[i]))
-		if ids[i] == progress.deck:
-			_mark_chosen(choice)
 
 
 func _mark_chosen(choice: Button) -> void:
@@ -401,10 +394,11 @@ func _mark_chosen(choice: Button) -> void:
 func show_ban() -> void:
 	_new_screen()
 	var deck := game.players[FOE].deck_id
-	_label("Retirez 2 cartes du deck adverse", Vector2(168, 24), 34)
+	_label("Vous jouez %s" % CardDB.DECKS[game.players[ME].deck_id].name, Vector2(168, 14), 34, GOLD)
+	_label("Retirez 2 cartes du deck adverse", Vector2(168, 60), 22)
 	_label("%s jouera sans ces cartes pendant tout le match. L'adversaire fait de même avec votre deck." % CardDB.DECKS[deck].name,
-		Vector2(168, 72), 16, MUTED)
-	for card in _deck_grid(deck, 130):
+		Vector2(168, 92), 16, MUTED)
+	for card in _deck_grid(deck, 136):
 		card.selected = card.id in bans
 		card.disabled = not card.selected and bans.size() >= CardDB.MAX_BANS
 		card.clicked.connect(toggle_ban.bind(card.id))

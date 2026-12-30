@@ -75,17 +75,30 @@ func run() -> void:
 	await shot("2_deck_ombre")
 	await press("L'Alliance")
 	await press("Menu")
-	await press("L'Ombre")
-	await press("Jouer contre l'ordinateur")
-	if main.game.players[0].deck_id != CardDB.SHADOW or main.game.players[1].deck_id != CardDB.ALLIANCE:
-		printerr("Decks incorrects")
+	if not find(Button, func(b: Button) -> bool: return b.text in ["L'Alliance", "L'Ombre"]).is_empty():
+		printerr("Le camp ne doit pas se choisir")
 		quit(1)
 		return
+	var drawn := {}
+	for i in 30:
+		main.start_match(true)
+		drawn[main.game.players[0].deck_id] = true
+		if main.game.players[1].deck_id != CardDB.other_deck(main.game.players[0].deck_id):
+			printerr("Les deux joueurs ont le même deck")
+			quit(1)
+			return
+	if drawn.size() != 2:
+		printerr("Camp toujours identique : ", drawn)
+		quit(1)
+		return
+	main.show_menu()
+	await press("Jouer contre l'ordinateur")
+	var foe_cards := CardDB.deck_cards(main.game.players[1].deck_id)
 	for i in [9, 2, 2, 5]:  # la 3e carte est choisie, retirée puis remplacée
 		await click(find(CardView, func(_c: CardView) -> bool: return true)[i])
 	await shot("3_elimination")
 	await press("Valider")
-	if main.game.players[1].removed != (["champion", "chevalier"] as Array[String]) or main.game.players[0].removed.size() != 2:
+	if main.game.players[1].removed != ([foe_cards[9], foe_cards[5]] as Array[String]) or main.game.players[0].removed.size() != 2:
 		printerr("Élimination incorrecte : ", main.game.players[1].removed, main.game.players[0].removed)
 		quit(1)
 		return

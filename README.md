@@ -1,7 +1,7 @@
 # TheLastFire
 
 Jeu de cartes 1v1 inspiré du Gwent, avec une économie entre les manches inspirée de Counter-Strike et Valorant.
-Deux decks de 14 cartes, l'Alliance (gentils) et l'Ombre (méchants). Avant le match, chaque joueur retire jusqu'à 2 cartes du deck adverse. Toutes les cartes sont disponibles dès le départ. Le jeu se joue sur Mac contre l'ordinateur.
+Deux decks de 14 cartes, l'Alliance (gentils) et l'Ombre (méchants). Le camp est tiré au sort, puis chaque joueur retire jusqu'à 2 cartes du deck adverse. Toutes les cartes sont disponibles dès le départ. Le jeu se joue sur Mac contre l'ordinateur.
 
 ## Lancer le jeu
 
@@ -42,5 +42,5 @@ lancement, macOS la bloque. Il faut alors l'autoriser dans Réglages Système > 
 
 - `scripts/core/` : règles, cartes et adversaire, sans affichage. Équilibrer une carte : `card_db.gd`. Équilibrer
   l'économie et les chronos : constantes de `match_state.gd`.
-- `scripts/core/progress.gd` : deck et niveau choisis, résultats, conservés d'un match à l'autre.
+- `scripts/core/progress.gd` : niveau choisi et résultats, conservés d'un match à l'autre.
 - `scripts/ui/` : écrans et dessin des cartes (visuels provisoires).
