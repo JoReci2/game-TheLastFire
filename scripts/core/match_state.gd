@@ -20,6 +20,8 @@ const LOSS_INCOME: Array[int] = [8, 10]
 const KILL_REWARD := 1
 const MAX_KILL_REWARD := 3
 const SPY_REWARD := 4
+const TRADE_REWARD := 2
+const THEFT := 2
 
 const BUY_SECONDS := 25.0
 const COMBAT_SECONDS := 40.0
@@ -40,8 +42,8 @@ var _preview: MatchState
 var rng := RandomNumberGenerator.new()
 
 
-## unlocks : spécialités débloquées de chaque joueur.
-func _init(seed_value: int = -1, unlocks: Array = [[], []]) -> void:
+## loadouts : spécialités actives de chaque joueur.
+func _init(seed_value: int = -1, loadouts: Array = [[], []]) -> void:
 	if seed_value >= 0:
 		rng.seed = seed_value
 	else:
@@ -49,7 +51,7 @@ func _init(seed_value: int = -1, unlocks: Array = [[], []]) -> void:
 	for i in 2:
 		var p := PlayerState.new()
 		p.embers = START_EMBERS
-		p.deck = CardDB.build_deck(unlocks[i])
+		p.deck = CardDB.build_deck(loadouts[i])
 		players.append(p)
 	starter = rng.randi_range(0, 1)
 	_start_buy()
@@ -68,6 +70,9 @@ func _start_buy() -> void:
 		p.bought = 0
 		p.kills = 0
 		p.spies = 0
+		p.trades = 0
+		p.thefts = 0
+		p.seeds = 0
 		p.offer = _draw_offer(p)
 
 
@@ -130,30 +135,77 @@ func play(player: int, hand_index: int, row: int) -> bool:
 		return false
 	if hand_index < 0 or hand_index >= p.hand.size() or row not in [FRONT, BACK]:
 		return false
-	var id: String = p.hand.pop_at(hand_index)
-	var foe := 1 - player
-	match CardDB.effect(id):
-		"frost":
-			frost[row] = true
-			boards[player].append({"id": id, "row": row})
-		"burn":
-			var target := strongest_unit(foe)
-			if target >= 0:
-				boards[foe].remove_at(target)
-				p.kills += 1
-		"snipe":
-			var target := weakest_unit(foe)
-			if target >= 0:
-				boards[foe].remove_at(target)
-				p.kills += 1
-			boards[player].append({"id": id, "row": row})
-		"spy":
-			boards[foe].append({"id": id, "row": row})
-			p.spies += 1
-		_:
-			boards[player].append({"id": id, "row": row})
+	_apply_card(player, p.hand.pop_at(hand_index), row)
 	_advance(player)
 	return true
+
+
+## Pose une carte et applique son effet immédiat. Les effets permanents sont dans unit_power().
+func _apply_card(player: int, id: String, row: int) -> void:
+	var p := players[player]
+	var foe := 1 - player
+	var effect := CardDB.effect(id)
+	var unit := {"id": id, "row": row}
+	for ally: Dictionary in boards[player]:
+		if CardDB.effect(ally.id) == "grow":
+			_add_bonus(ally, 1)
+	match effect:
+		"burn":
+			_destroy(player, _pick_unit(foe, 1, true))
+			return
+		"spy":
+			boards[foe].append(unit)
+			p.spies += 1
+			return
+		"frost":
+			frost[row] = true
+		"snipe":
+			_destroy(player, _pick_unit(foe, -1, true))
+		"trade":
+			p.trades += 1
+		"steal":
+			p.thefts += 1
+		"seed":
+			p.seeds += 1
+		"comeback":
+			if score(player) < score(foe):
+				_add_bonus(unit, 4)
+		"ambush":
+			if players[foe].passed:
+				_add_bonus(unit, 5)
+		"forge":
+			var target := _pick_unit(player, 1, false, row)
+			if target >= 0:
+				_add_bonus(boards[player][target], 3)
+		"barrage":
+			for enemy: Dictionary in boards[foe]:
+				if enemy.row == row and CardDB.effect(enemy.id) != "hero":
+					_add_bonus(enemy, -1)
+		"poison":
+			var target := _pick_unit(foe, 1, false)
+			if target >= 0:
+				_add_bonus(boards[foe][target], -3)
+		"sacrifice":
+			var target := _pick_unit(player, -1, false)
+			if target >= 0:
+				boards[player].remove_at(target)
+		"charm":
+			var target := _pick_unit(foe, -1, false)
+			if target >= 0:
+				boards[player].append(boards[foe].pop_at(target))
+	boards[player].append(unit)
+	if effect == "rally":
+		boards[player].append({"id": CardDB.RECRUIT, "row": row})
+
+
+func _add_bonus(unit: Dictionary, amount: int) -> void:
+	unit["bonus"] = unit.get("bonus", 0) + amount
+
+
+func _destroy(by_player: int, target: int) -> void:
+	if target >= 0:
+		boards[1 - by_player].remove_at(target)
+		players[by_player].kills += 1
 
 
 func pass_round(player: int) -> bool:
@@ -179,20 +231,24 @@ func _advance(player: int) -> void:
 		turn = 1 - player
 
 
-## Position de l'unité la plus forte d'un camp, ou -1. Les Champions sont protégés.
-func strongest_unit(player: int) -> int:
-	return _pick_unit(player, 1)
+## Un Gardien protège toute sa ligne du gel et de la destruction.
+func is_guarded(player: int, row: int) -> bool:
+	for unit: Dictionary in boards[player]:
+		if unit.row == row and CardDB.effect(unit.id) == "guard":
+			return true
+	return false
 
 
-func weakest_unit(player: int) -> int:
-	return _pick_unit(player, -1)
-
-
-func _pick_unit(player: int, direction: int) -> int:
+## Position de l'unité la plus forte (direction 1) ou la plus faible (-1) d'un camp, ou -1.
+## Les Champions ne sont jamais choisis ; destroying écarte aussi les lignes gardées.
+func _pick_unit(player: int, direction: int, destroying: bool, only_row := -1) -> int:
 	var best := -1
 	var best_power := 0
 	for i in boards[player].size():
-		if CardDB.effect(boards[player][i].id) == "hero":
+		var unit: Dictionary = boards[player][i]
+		if CardDB.effect(unit.id) == "hero" or (only_row >= 0 and unit.row != only_row):
+			continue
+		if destroying and is_guarded(player, unit.row):
 			continue
 		var power := unit_power(player, i)
 		if best < 0 or power * direction > best_power * direction:
@@ -201,27 +257,38 @@ func _pick_unit(player: int, direction: int) -> int:
 	return best
 
 
-## Ordre des effets : Sentinelles, puis gel (arrondi au-dessus), puis Étendards.
+## Ordre : bonus propres à la carte, puis doublement, puis gel (arrondi au-dessus), puis bonus des alliés.
 func unit_power(player: int, index: int) -> int:
 	var unit: Dictionary = boards[player][index]
-	var power: int = CardDB.get_card(unit.id).power
-	var effect := CardDB.effect(unit.id)
-	if effect == "hero":
+	var card := CardDB.get_card(unit.id)
+	var power: int = card.power + unit.get("bonus", 0)
+	if card.effect == "hero":
 		return power
 	var kin := 0
-	var banners := 0
+	var others := 0
+	var support := 0
 	for i in boards[player].size():
-		if boards[player][i].row != unit.row:
+		if i == index:
 			continue
-		if CardDB.get_card(boards[player][i].id).race == CardDB.get_card(unit.id).race:
+		var ally: Dictionary = boards[player][i]
+		var ally_card := CardDB.get_card(ally.id)
+		if ally_card.effect == "choir" and card.race == ally_card.race:
+			support += 1
+		if ally.row != unit.row:
+			continue
+		others += 1
+		if ally_card.race == card.race:
 			kin += 1
-		if i != index and CardDB.effect(boards[player][i].id) == "banner":
-			banners += 1
-	if effect == "bond" and kin >= 2:
-		power *= 2
-	if frost[unit.row]:
+		if ally_card.effect == "banner":
+			support += 1
+	match card.effect:
+		"kinship": power += 2 * kin
+		"solo": power += 5 if others == 0 else 0
+		"bond": power *= 2 if kin > 0 else 1
+	power = maxi(0, power)
+	if frost[unit.row] and not is_guarded(player, unit.row):
 		power = ceili(power / 2.0)
-	return power + banners
+	return power + support
 
 
 func row_score(player: int, row: int) -> int:
@@ -263,14 +330,24 @@ func _finish_round() -> void:
 			p.loss_streak += 1
 		var kill_income := mini(p.kills * KILL_REWARD, MAX_KILL_REWARD)
 		var spy_income := p.spies * SPY_REWARD
-		p.embers = mini(MAX_EMBERS, p.embers + base + kill_income + spy_income)
+		var trade_income := p.trades * TRADE_REWARD
+		p.embers = mini(MAX_EMBERS, p.embers + base + kill_income + spy_income + trade_income)
 		p.kept = _cards_to_keep(i, i == winner)
-		last_result.income[i] = {"base": base, "kills": kill_income, "spies": spy_income}
+		last_result.income[i] = {"base": base, "kills": kill_income, "spies": spy_income, "trades": trade_income, "theft": 0}
+	# Les vols ont lieu en même temps, une fois les gains versés.
+	var stolen: Array[int] = []
+	for i in 2:
+		stolen.append(mini(players[i].thefts * THEFT, players[1 - i].embers))
+	for i in 2:
+		var balance := stolen[i] - stolen[1 - i]
+		players[i].embers = mini(MAX_EMBERS, players[i].embers + balance)
+		last_result.income[i].theft = balance
 	starter = winner
 	phase = Phase.OVER if players[winner].wins >= WINS_NEEDED else Phase.RESULT
 
 
-## Garde les cartes achetées non jouées, les plus chères d'abord, puis les Guerriers victorieux.
+## Garde les cartes achetées non jouées, les plus chères d'abord, puis les Guerriers victorieux
+## et enfin les Elfes des bois des Semeuses.
 func _cards_to_keep(player: int, won: bool) -> Array[String]:
 	var kept: Array[String] = []
 	for id in players[player].hand:
@@ -281,6 +358,8 @@ func _cards_to_keep(player: int, won: bool) -> Array[String]:
 		for unit: Dictionary in boards[player]:
 			if CardDB.effect(unit.id) == "veteran":
 				kept.append(unit.id)
+	for i in players[player].seeds:
+		kept.append("elfe_bois")
 	return kept.slice(0, MAX_KEPT)
 
 
@@ -292,17 +371,16 @@ func next_round() -> bool:
 	return true
 
 
-## Copie du plateau seul, pour évaluer un coup sans le jouer.
-func preview() -> MatchState:
-	var copy: MatchState = MatchState.new(0, [[], []]) if _preview == null else _preview
-	_preview = copy
-	copy.phase = Phase.COMBAT
-	copy.first_passer = -1
-	for p in copy.players:
-		p.passed = false
-	copy.boards = boards.duplicate(true)
-	copy.frost = frost.duplicate()
-	return copy
+## Écart de puissance que rapporterait une carte, sans la jouer.
+func gain_of(player: int, id: String, row: int) -> int:
+	if _preview == null:
+		_preview = MatchState.new(0)
+	_preview.boards = boards.duplicate(true)
+	_preview.frost = frost.duplicate()
+	for i in 2:
+		_preview.players[i].passed = players[i].passed
+	_preview._apply_card(player, id, row)
+	return _preview.score(player) - _preview.score(1 - player) - score(player) + score(1 - player)
 
 
 ## Durée maximale garantie par les chronos.

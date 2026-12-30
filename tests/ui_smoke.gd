@@ -75,13 +75,22 @@ func run() -> void:
 	await shot("2_clans")
 	var locks := find(Button, func(b: Button) -> bool: return b.text == "Débloquer")
 	await click(locks[1])
-	if main.progress.unlocked != (["archer"] as Array[String]):
-		printerr("Déblocage incorrect : ", main.progress.unlocked)
+	if main.progress.active != (["archer"] as Array[String]):
+		printerr("Déblocage incorrect : ", main.progress.active)
 		quit(1)
 		return
-	for id in ["sentinelle", "druide", "etendard", "guerrier"]:
+	await press("Retirer")
+	await press("Activer")
+	if main.progress.active != (["archer"] as Array[String]):
+		printerr("Activation incorrecte : ", main.progress.active)
+		quit(1)
+		return
+	for id in ["marchand", "capitaine", "sentinelle", "dryade", "gardien", "canonnier", "voleur", "enjoleuse"]:
 		main.progress.record_match(true)
 		main.progress.unlock(id)
+	for race in ["Humains", "Nains", "Elfes des bois", "Elfes noirs"]:
+		await press_starting(race)
+		await shot("2_clan_" + race)
 	await press("Menu")
 	await press("Jouer contre l'ordinateur")
 	Engine.time_scale = 4.0

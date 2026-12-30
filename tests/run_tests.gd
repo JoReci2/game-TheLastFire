@@ -33,7 +33,7 @@ func combat(a: Array, b: Array) -> MatchState:
 
 func test_deck_and_duration() -> void:
 	check(CardDB.build_deck([]).size(), 20, "paquet de base")
-	check(CardDB.build_deck(CardDB.all_specialties()).size(), 36, "paquet complet")
+	check(CardDB.build_deck(["archer", "druide"]).size(), 24, "deux spécialités actives")
 	check(MatchState.max_match_seconds() <= 600.0, true, "10 minutes au maximum")
 
 
@@ -194,13 +194,92 @@ func test_progress() -> void:
 	check(p.unlock("guerrier"), false, "un seul déblocage par victoire")
 	var again := Progress.new(path)
 	check([again.unlocked, again.played, again.won], [["archer"] as Array[String], 2, 1], "progression relue")
-	for i in 12:
+	for i in 30:
 		again.record_match(true)
-	check(again.pending, 7, "pas plus de déblocages que de spécialités")
+	check(again.pending, 23, "pas plus de déblocages que de spécialités")
 	for bad: String in ["{oups", "[]", '{"unlocked": ["dragon", 3, "archer", "archer"], "pending": "x"}']:
 		FileAccess.open(path, FileAccess.WRITE).store_string(bad)
 		check(Progress.new(path).unlocked.size() <= 1, true, "fichier abîmé toléré")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+
+func test_active_specialties() -> void:
+	var path := "user://test_actives.json"
+	var p := Progress.new(path)
+	p.reset()
+	for id: String in ["archer", "guerrier", "marchand", "druide"]:
+		p.record_match(true)
+		p.unlock(id)
+	check(p.active, ["archer", "guerrier", "druide"] as Array[String], "deux actives par clan au plus")
+	check(p.toggle("marchand"), false, "clan complet")
+	check(p.toggle("rempart"), false, "spécialité verrouillée")
+	p.toggle("archer")
+	check(p.toggle("marchand"), true, "échange de spécialité")
+	check(Progress.new(path).active, ["guerrier", "druide", "marchand"] as Array[String], "choix relu")
+	FileAccess.open(path, FileAccess.WRITE).store_string('{"version": 1, "unlocked": ["archer", "espion"], "pending": 1, "played": 4, "won": 3}')
+	p = Progress.new(path)
+	check([p.active, p.pending], [["archer", "espion"] as Array[String], 1], "sauvegarde 0.2 reprise")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	var draw := RandomNumberGenerator.new()
+	for s in 50:
+		draw.seed = s
+		var loadout := Progress.random_loadout(8, draw)
+		var elves := loadout.filter(func(id: String) -> bool: return CardDB.get_card(id).race == "elfe_bois")
+		check([loadout.size(), elves.size()], [8, 2], "paquet adverse valide")
+
+
+## Pose une carte face à un plateau donné et renvoie [score du joueur, score adverse].
+func scores_after(id: String, mine: Array, theirs: Array) -> Array:
+	var m := combat([id, "recrue"], ["recrue", "recrue"])
+	m.boards = [mine, theirs]
+	m.play(0, 0, 0)
+	return [m.score(0), m.score(1)]
+
+
+func test_new_specialties() -> void:
+	var nain := {"id": "nain", "row": 0}
+	var humain := {"id": "humain", "row": 0}
+	var bois := {"id": "elfe_bois", "row": 1}
+	var hero := {"id": "champion", "row": 0}
+	var p := func(id: String) -> int: return CardDB.get_card(id).power
+	check(scores_after("milicien", [], []), [p.call("milicien") + 2, 0], "Milicien et sa Recrue")
+	check(scores_after("chevalier", [], []), [p.call("chevalier"), 0], "Chevalier à égalité")
+	check(scores_after("chevalier", [], [nain.duplicate()]), [p.call("chevalier") + 4, 8], "Chevalier mené")
+	check(scores_after("capitaine", [humain.duplicate(), nain.duplicate()], []), [p.call("capitaine") + 2 + 14, 0], "Capitaine")
+	check(scores_after("forgeron", [humain.duplicate(), nain.duplicate(), hero.duplicate()], []), [p.call("forgeron") + 6 + 11 + 12, 0], "Forgeron")
+	check(scores_after("rempart", [bois.duplicate()], []), [p.call("rempart") + 5 + 4, 0], "Rempart seul")
+	check(scores_after("rempart", [nain.duplicate()], []), [p.call("rempart") + 8, 0], "Rempart accompagné")
+	check(scores_after("canonnier", [], [nain.duplicate(), hero.duplicate(), bois.duplicate()]), [p.call("canonnier"), 7 + 12 + 4], "Canonnier")
+	check(scores_after("chanteuse", [bois.duplicate(), nain.duplicate()], []), [p.call("chanteuse") + 5 + 8, 0], "Chanteuse")
+	check(scores_after("embusque", [], []), [p.call("embusque"), 0], "Embusqué trop tôt")
+	check(scores_after("empoisonneur", [], [nain.duplicate(), hero.duplicate()]), [p.call("empoisonneur"), 5 + 12], "Empoisonneur")
+	check(scores_after("empoisonneur", [], [{"id": "recrue", "row": 0}]), [p.call("empoisonneur"), 0], "puissance jamais négative")
+	check(scores_after("sacrificateur", [bois.duplicate(), nain.duplicate()], []), [p.call("sacrificateur") + 8, 0], "Sacrificateur")
+	check(scores_after("enjoleuse", [], [bois.duplicate(), nain.duplicate()]), [p.call("enjoleuse") + 4, 8], "Enjôleuse")
+	check(scores_after("pyromancien", [], [{"id": "gardien", "row": 0}, nain.duplicate(), bois.duplicate()]), [0, p.call("gardien") + 8], "le Gardien protège sa ligne")
+	check(scores_after("druide", [], [{"id": "gardien", "row": 0}, nain.duplicate()]), [ceili(p.call("druide") / 2.0), p.call("gardien") + 8], "le Gardien protège du gel")
+
+
+func test_ambush_and_growth() -> void:
+	var m := combat(["dryade", "embusque", "recrue"], ["recrue", "recrue"])
+	m.play(0, 0, 0)
+	m.pass_round(1)
+	m.play(0, 0, 1)
+	check(m.score(0), CardDB.get_card("dryade").power + 1 + CardDB.get_card("embusque").power + 5, "Embusqué et Dryade")
+
+
+func test_economy_specialties() -> void:
+	var m := combat(["marchand", "semeuse", "recrue"], ["voleur", "recrue"])
+	m.players[0].embers = 0
+	m.players[1].embers = 0
+	m.play(0, 0, 0)
+	m.play(1, 0, 0)
+	m.play(0, 0, 0)
+	m.pass_round(1)
+	m.pass_round(0)
+	check(m.last_result.winner, 0, "manche gagnée")
+	check([m.players[0].embers, m.players[1].embers], [12 + 2 - 2, 8 + 2], "Marchand et Voleur")
+	check(m.players[0].kept, ["elfe_bois"] as Array[String], "Semeuse")
 
 
 ## Des matchs entiers entre deux adversaires automatiques, pour détecter blocages et incohérences.
@@ -212,7 +291,7 @@ func test_full_matches() -> void:
 		var level := s % 9
 		var draw := RandomNumberGenerator.new()
 		draw.seed = s
-		var m := MatchState.new(s, [Progress.random_unlocks(level, draw), Progress.random_unlocks(level, draw)])
+		var m := MatchState.new(s, [Progress.random_loadout(level, draw), Progress.random_loadout(level, draw)])
 		var ais := [AiPlayer.new(0, s), AiPlayer.new(1, s + 1000)]
 		var steps := 0
 		while m.phase != MatchState.Phase.OVER and steps < 500:

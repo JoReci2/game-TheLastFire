@@ -15,3 +15,6 @@ var spent := 0                 ## braises dépensées cette manche
 var bought := 0                ## nombre de cartes achetées cette manche
 var kills := 0
 var spies := 0
+var trades := 0
+var thefts := 0
+var seeds := 0

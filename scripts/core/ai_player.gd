@@ -49,12 +49,12 @@ func _buy_value(id: String) -> float:
 	var gain: float = CardDB.get_card(id).power - CardDB.get_card(CardDB.RECRUIT).power
 	match CardDB.effect(id):
 		"spy": return 2.0
-		"bond": return gain + 3.0
-		"frost": return gain + 3.0
 		"burn": return 8.0
-		"banner": return gain + 3.0
-		"snipe": return gain + 4.0
-		"veteran": return gain + 1.0
+		"snipe", "charm": return gain + 4.0
+		"bond", "frost", "banner", "forge", "kinship", "barrage", "poison": return gain + 3.0
+		"trade", "steal", "solo", "comeback", "grow", "ambush", "choir", "rally": return gain + 2.0
+		"veteran", "seed": return gain + 1.0
+		"sacrifice": return gain - 2.0
 	return gain
 
 
@@ -68,7 +68,7 @@ func choose_action(state: MatchState) -> Dictionary:
 	var moves: Array[Dictionary] = []
 	var potential := 0
 	for i in p.hand.size():
-		var move := _best_row(state, i, lead)
+		var move := _best_row(state, i)
 		moves.append(move)
 		potential += maxi(0, move.gain)
 
@@ -106,21 +106,21 @@ func choose_action(state: MatchState) -> Dictionary:
 
 
 func _worthwhile_gain(id: String) -> int:
+	var power: int = CardDB.get_card(id).power
 	match CardDB.effect(id):
 		"frost", "burn": return 8
-		"snipe": return CardDB.get_card(id).power + 2
+		"snipe", "barrage": return power + 2
+		"forge", "poison", "charm": return power + 3
+		"comeback": return power + 4
+		"ambush": return power + 5
 	return 1
 
 
-func _best_row(state: MatchState, index: int, lead: int) -> Dictionary:
+func _best_row(state: MatchState, index: int) -> Dictionary:
 	var id := state.players[me].hand[index]
 	var best := {}
 	for row in [MatchState.FRONT, MatchState.BACK]:
-		var sim := state.preview()
-		sim.turn = me
-		sim.players[me].hand = [id, CardDB.RECRUIT]
-		sim.play(me, 0, row)
-		var gain := sim.score(me) - sim.score(1 - me) - lead
+		var gain := state.gain_of(me, id, row)
 		if best.is_empty() or gain > best.gain or (gain == best.gain and rng.randf() < 0.5):
 			best = {"index": index, "row": row, "gain": gain, "cost": CardDB.cost(id)}
 	return best

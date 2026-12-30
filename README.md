@@ -1,7 +1,7 @@
 # TheLastFire
 
 Jeu de cartes 1v1 inspiré du Gwent, avec une économie entre les manches inspirée de Counter-Strike et Valorant.
-Quatre races, et une spécialité à débloquer à chaque match gagné. Cette première version se joue sur Mac contre l'ordinateur.
+Quatre races, 6 spécialités par clan, une à débloquer à chaque match gagné et 2 actives par clan au plus. Cette première version se joue sur Mac contre l'ordinateur.
 
 ## Lancer le jeu
 

@@ -18,7 +18,7 @@ COMBAT. Chacun son tour, posez une carte ou passez. Après avoir passé, vous ne
 
 GARDER. Jusqu'à 3 cartes achetées et non jouées restent pour la manche suivante. Passer tôt, c'est économiser.
 
-CLANS. Chaque match gagné débloque une spécialité de votre choix, qui ajoute 2 cartes à votre paquet.
+CLANS. Chaque match gagné débloque une spécialité de votre choix, parmi 6 par clan. Activez-en 2 par clan au plus : chacune ajoute 2 cartes à votre paquet.
 
 ÉGALITÉ. La manche va au moins dépensier, puis au premier à avoir passé."""
 
@@ -40,6 +40,7 @@ var clock_label: Label
 var quit_dialog: ConfirmationDialog
 var reset_dialog: ConfirmationDialog
 var progress := Progress.new()
+var clan := "humain"  ## clan affiché dans « Mes clans »
 
 
 func _ready() -> void:
@@ -119,7 +120,7 @@ func start_match(with_clock: bool) -> void:
 	# L'adversaire reçoit autant de spécialités que vous, choisies au hasard.
 	var draw := RandomNumberGenerator.new()
 	draw.randomize()
-	game = MatchState.new(-1, [progress.unlocked, Progress.random_unlocks(progress.unlocked.size(), draw)])
+	game = MatchState.new(-1, [progress.active, Progress.random_loadout(progress.active.size(), draw)])
 	ai = AiPlayer.new(FOE)
 	_begin_buy()
 
@@ -322,55 +323,83 @@ func show_rules() -> void:
 func show_clans() -> void:
 	game = null
 	_new_screen()
-	_label("Mes clans", Vector2(40, 24), 34)
+	_label("Mes clans", Vector2(40, 20), 34)
 	var status := "Gagnez un match pour débloquer une spécialité."
-	if progress.remaining() == 0:
+	if progress.pending > 0:
+		status = "Spécialités à débloquer : %d. Choisissez dans le clan que vous voulez." % progress.pending
+	elif progress.remaining() == 0:
 		status = "Toutes les spécialités sont débloquées."
-	elif progress.pending > 0:
-		status = "Choisissez une spécialité à débloquer : %d disponible(s)." % progress.pending
-	_label(status, Vector2(40, 74), 18, GOLD if progress.pending > 0 else MUTED)
+	_label(status, Vector2(40, 68), 18, GOLD if progress.pending > 0 else MUTED)
 	_label("Matchs gagnés : %d sur %d\nCartes dans le paquet : %d" % [progress.won, progress.played,
-		CardDB.build_deck(progress.unlocked).size()], Vector2(980, 30), 16, MUTED)
-	var column := 0
-	for race: String in CardDB.RACES:
-		var x := 40.0 + column * 304
-		column += 1
-		var base := CardView.create(race)
-		base.position = Vector2(x + 72, 122)
-		base.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		screen.add_child(base)
-		var paths: Array = CardDB.RACES[race]
-		for i in paths.size():
-			var id: String = paths[i]
-			var owned := id in progress.unlocked
-			var left := x + i * 144
-			var link := Line2D.new()
-			link.points = [Vector2(x + 136, 298), Vector2(left + 64, 338)]
-			link.width = 3
-			link.default_color = GOLD if owned else Color("4a3d3d")
-			link.antialiased = true
-			screen.add_child(link)
-			var card := CardView.create(id)
-			card.position = Vector2(left, 342)
-			card.selected = false
-			card.highlighted = owned
-			card.disabled = not owned and progress.pending == 0
-			card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			screen.add_child(card)
-			if not owned and progress.pending > 0:
-				_button("Débloquer", Rect2(left, 526, 128, 44), _unlock.bind(id), true)
-			else:
-				var tag := _label("Débloquée" if owned else "Verrouillée", Vector2(left, 530), 14, GOLD if owned else MUTED)
-				tag.size.x = CardView.FULL.x
-				tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		CardDB.build_deck(progress.active).size()], Vector2(1000, 30), 16, MUTED)
+
+	var races: Array = CardDB.RACES.keys()
+	for i in races.size():
+		var info: Dictionary = CardDB.RACES[races[i]]
+		var tab := _button("%s  %d/%d" % [info.plural, progress.unlocked_in(races[i]).size(), info.specialties.size()],
+			Rect2(40 + i * 304, 112, 288, 48), _open_clan.bind(races[i]))
+		var box: StyleBoxFlat = theme.get_stylebox("normal", "Button").duplicate()
+		var tint: Color = CardView.TINTS[races[i]]
+		box.bg_color = Color("241c1e").lerp(tint, 0.6 if races[i] == clan else 0.15)
+		box.border_color = GOLD if races[i] == clan else tint
+		box.set_border_width_all(2)
+		tab.add_theme_stylebox_override("normal", box)
+		var active_names: Array[String] = []
+		for id: String in progress.active_in(races[i]):
+			active_names.append(CardDB.get_card(id).name)
+		_label("Actives : " + (", ".join(active_names) if not active_names.is_empty() else "aucune"),
+			Vector2(44 + i * 304, 164), 13, MUTED)
+
+	_label("Carte de base", Vector2(40, 214), 16, MUTED)
+	_label("Spécialités : 2 actives au plus par clan, 2 exemplaires chacune", Vector2(220, 214), 16, MUTED)
+	var base := CardView.create(clan)
+	base.position = Vector2(40, 250)
+	base.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	screen.add_child(base)
+	var specialties: Array = CardDB.RACES[clan].specialties
+	for i in specialties.size():
+		var id: String = specialties[i]
+		var left := 220.0 + i * 172
+		var card := CardView.create(id)
+		card.position = Vector2(left, 250)
+		card.highlighted = id in progress.active
+		card.disabled = id not in progress.unlocked and progress.pending == 0
+		card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		screen.add_child(card)
+		var spot := Rect2(left, 434, 128, 44)
+		if id in progress.active:
+			_button("Retirer", spot, _toggle.bind(id))
+		elif id in progress.unlocked:
+			var activate := _button("Activer", spot, _toggle.bind(id), true)
+			activate.disabled = not progress.can_activate(id)
+			if activate.disabled:
+				activate.tooltip_text = "Retirez d'abord une spécialité active de ce clan."
+		elif progress.pending > 0:
+			_button("Débloquer", spot, _unlock.bind(id), true)
+		else:
+			var tag := _label("Verrouillée", Vector2(left, 442), 14, MUTED)
+			tag.size.x = CardView.FULL.x
+			tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_label("Débloquer donne plus de choix, pas un paquet plus fort. L'adversaire joue toujours avec autant de spécialités actives que vous.",
+		Vector2(40, 520), 16, MUTED, 1100)
 	_button("Jouer", Rect2(40, 630, 220, 52), start_match.bind(timed), true)
 	_button("Menu", Rect2(276, 630, 160, 52), show_menu)
 	var reset := _button("Tout recommencer", Rect2(1040, 630, 200, 52), func() -> void: reset_dialog.popup_centered())
 	reset.disabled = progress.played == 0
 
 
+func _open_clan(race: String) -> void:
+	clan = race
+	show_clans()
+
+
 func _unlock(id: String) -> void:
 	if progress.unlock(id):
+		show_clans()
+
+
+func _toggle(id: String) -> void:
+	if progress.toggle(id):
 		show_clans()
 
 
@@ -539,6 +568,10 @@ func _show_result() -> void:
 		lines += "\nUnités détruites : +%d" % income.kills
 	if income.spies > 0:
 		lines += "\nContrebandier : +%d" % income.spies
+	if income.trades > 0:
+		lines += "\nMarchand : +%d" % income.trades
+	if income.theft != 0:
+		lines += "\nVoleur : %+d" % income.theft
 	lines += "\nRéserve : %d braises" % game.players[ME].embers
 	var names: Array[String] = []
 	for id in game.players[ME].kept:
