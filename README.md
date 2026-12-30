@@ -43,4 +43,13 @@ lancement, macOS la bloque. Il faut alors l'autoriser dans Réglages Système > 
 - `scripts/core/` : règles, cartes et adversaire, sans affichage. Équilibrer une carte : `card_db.gd`. Équilibrer
   l'économie et les chronos : constantes de `match_state.gd`.
 - `scripts/core/progress.gd` : niveau choisi et résultats, conservés d'un match à l'autre.
-- `scripts/ui/` : écrans et dessin des cartes (visuels provisoires).
+- `scripts/ui/` : écrans et animations. La charte (couleurs, polices, décors) est dans `style.gd`, les effets dans `fx.gd`.
+  Les règles avancent tout de suite ; `main.gd` joue ensuite l'animation, puis redessine l'écran.
+- `assets/` : images des cartes et des personnages, polices sous licence libre OFL.
+- `art/personnages/` : source des personnages, dessinés en SVG. Après une modification, relancer
+  `node art/personnages/rendre.cjs [cartes]` (avec Playwright) pour refaire les images.
+
+## Charte graphique
+
+Bleu ciel pour l'Alliance, rose vif et nuit violette pour l'Ombre, jaune pour ce que le joueur peut faire.
+Titres et chiffres en Kanit italique, textes en M PLUS Rounded, mots japonais en décor en Dela Gothic One.

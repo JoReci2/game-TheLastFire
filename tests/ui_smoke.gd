@@ -1,6 +1,8 @@
 extends SceneTree
 ## Joue un match entier à la souris dans la vraie interface.
-## godot -s res://tests/ui_smoke.gd -- [dossier de captures]
+## godot -s res://tests/ui_smoke.gd -- [dossier de captures] [vite]
+## « vite » ne dessine que les images capturées. À lancer avec --fixed-fps 60, car les images non dessinées
+## passent très vite. À retirer si le jeu utilise un jour des particules calculées par la carte graphique.
 
 var main: Control
 var shots := ""
@@ -10,6 +12,7 @@ var taken := {}
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	shots = args[0] if args.size() > 0 else ""
+	RenderingServer.render_loop_enabled = "vite" not in args
 	seed(4)
 	main = load("res://scenes/main.tscn").instantiate()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_ui.json"))
@@ -27,8 +30,11 @@ func shot(label: String) -> void:
 	if shots == "" or taken.has(label):
 		return
 	taken[label] = true
-	await wait(4)
+	var drawing := RenderingServer.render_loop_enabled
+	RenderingServer.render_loop_enabled = true
+	await wait(5)
 	root.get_texture().get_image().save_png("%s/%s.png" % [shots, label])
+	RenderingServer.render_loop_enabled = drawing
 
 
 func click(control: Control) -> void:
@@ -104,8 +110,11 @@ func run() -> void:
 		return
 	Engine.time_scale = 4.0
 	var steps := 0
-	while main.game.phase != MatchState.Phase.OVER and steps < 3000:
+	while main.game.phase != MatchState.Phase.OVER and steps < 6000:
 		steps += 1
+		if main.busy():  # une animation est en cours : l'écran n'accepte pas de coup
+			await wait(1)
+			continue
 		match main.game.phase:
 			MatchState.Phase.BUY:
 				for guard in 6:
@@ -142,6 +151,13 @@ func run() -> void:
 				await shot("5_resultat")
 				if main.game.phase == MatchState.Phase.RESULT:
 					await press("Manche suivante")
+	while main.busy():
+		await wait(1)
+	if find(Button, func(b: Button) -> bool: return b.text == "Rejouer").is_empty():
+		printerr("Écran de fin absent")
+		quit(1)
+		return
+	await wait(40)
 	await shot("6_fin")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_ui.json"))
 	var ok: bool = main.game.phase == MatchState.Phase.OVER
