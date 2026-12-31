@@ -36,8 +36,9 @@ func choose_action(state: MatchState) -> Dictionary:
 			best = i
 	if best < 0 or (state.can_pass(me) and ((foe.passed and lead > 0) or lead >= 15)):
 		return {"pass": true}
-	var choices := state.options(me, best)
-	return {"index": best, "row": MatchState.FRONT, "choice": null if choices.is_empty() else choices.back()}
+	var row := MatchState.BACK if CardDB.is_support(hand[best].id) else MatchState.FRONT
+	var choices := state.options(me, best, row)
+	return {"index": best, "row": row, "choice": null if choices.is_empty() else choices.back()}
 
 
 ## Il attaque la plus forte carte qu'il peut éliminer, sinon la plus forte.

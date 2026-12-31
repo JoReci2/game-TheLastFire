@@ -10,6 +10,7 @@ var title := ""
 var total := 0
 var deck := CardDB.ALLIANCE  ## camp du joueur à qui appartient la ligne
 var target := false
+var hint := ""        ## ce que la ligne apporte à la carte choisie
 var _hover := false
 
 
@@ -52,5 +53,7 @@ func _draw() -> void:
 	if not target:
 		var line := Style.box(Color(Style.accent(deck), 0.38), true, 2)
 		draw_style_box(line, Rect2(-size.y * Style.SKEW / 2 + 1, size.y - 4, size.x, 4))
-	draw_string(Style.BODY, Vector2(20, 21), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, ink)
+	draw_string(Style.BODY, Vector2(20, 21), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, ink)
+	if target:
+		draw_string(Style.TITLE, Vector2(size.x - 420, 50), hint, HORIZONTAL_ALIGNMENT_RIGHT, 400, 24, ink)
 	draw_string(Style.TITLE, Vector2(14, 66), str(total), HORIZONTAL_ALIGNMENT_LEFT, -1, 44, ink)

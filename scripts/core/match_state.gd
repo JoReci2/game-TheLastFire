@@ -13,7 +13,7 @@ const WINS_NEEDED := 3
 const HAND_SIZE := 6
 const OFFER_SIZE := 8
 const MAX_KEPT := 3
-const START_EMBERS := 5
+const START_EMBERS := 8
 const MAX_EMBERS := 30
 const WIN_INCOME := 12
 const LOSS_INCOME: Array[int] = [8, 10]
@@ -27,11 +27,11 @@ const MARQUIS := 6             ## Force donnée par le Chat botté
 const BUY_SECONDS := 25.0
 const COMBAT_SECONDS := 40.0
 const RESULT_SECONDS := 8.0
-const BAN_SECONDS := 20.0
+const BAN_SECONDS := 30.0
 
 var players: Array[PlayerState] = []
 ## boards[joueur] = cartes en jeu : {"uid": int, "id": String, "row": int} et, selon les effets : kept (gardée),
-## bonus (reçu ou perdu à cause des autres), own (dû à son propre bonus), frozen (Force figée), hidden, muted (aucun effet),
+## bonus (reçu ou perdu à cause des autres), own (dû à son propre bonus), frozen (Force figée, qui ne peut que baisser), hidden, muted (aucun effet),
 ## no_buff, tiny (Alice rapetissée), bites (morsures de Dracula), scared (n'ose pas attaquer), saved (Chaperon déjà
 ## revenue), seen, guard (uid du protecteur).
 var boards: Array = [[], []]
@@ -195,9 +195,9 @@ func can_pass(player: int) -> bool:
 
 ## Ce que le joueur doit désigner pour jouer cette carte. Une carte en jeu est désignée par son uid, une carte de la
 ## main ou de la défausse par sa position. Sans choix possible, la carte se joue directement.
-func options(player: int, hand_index: int) -> Array:
+func options(player: int, hand_index: int, row: int) -> Array:
 	var card: Dictionary = players[player].hand[hand_index]
-	if players[player].silenced and card.id != "golem":
+	if (players[player].silenced and card.id != "golem") or (CardDB.is_support(card.id) and row == FRONT):
 		return []
 	var foe := 1 - player
 	var list := []
@@ -238,7 +238,7 @@ func _worth_aiming(effect: String, side: int, unit: Dictionary) -> bool:
 func play(player: int, hand_index: int, row: int, choice: Variant = null) -> bool:
 	if not can_play(player, hand_index) or row not in [FRONT, BACK]:
 		return false
-	var possible := options(player, hand_index)
+	var possible := options(player, hand_index, row)
 	if possible.is_empty() != (choice == null) or (choice != null and choice not in possible):
 		return false
 	var p := players[player]
@@ -255,7 +255,7 @@ func play(player: int, hand_index: int, row: int, choice: Variant = null) -> boo
 			_change(1 - player, enemy, -enemy.bites)
 	boards[player].append(unit)
 	_receive(player, unit)
-	if not unit.has("muted"):
+	if _buff(unit) != "":
 		_arrive(player, unit, choice)
 	plays += 1
 	var charges := (row == FRONT or _buff(unit) == "nemo") and not unit.has("scared")
@@ -358,7 +358,7 @@ func _arrive(player: int, unit: Dictionary, choice: Variant) -> void:
 				if _can_target(player, foe, enemy):
 					_change(foe, enemy, -1)
 		"sorciere":
-			for monkey in 3:
+			for monkey in 4:
 				var targets: Array = boards[foe].filter(func(u: Dictionary) -> bool: return _can_target(player, foe, u) and power_of(foe, u) > 0)
 				if not targets.is_empty():
 					_change(foe, targets[rng.randi_range(0, targets.size() - 1)], -1)
@@ -425,10 +425,10 @@ func _arrive(player: int, unit: Dictionary, choice: Variant) -> void:
 			var pupils := p.hand.duplicate()
 			pupils.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return _keep_value(a) > _keep_value(b))
 			for card: Dictionary in pupils.slice(0, 2):
-				card.bonus = card.get("bonus", 0) + 2
+				card.bonus = card.get("bonus", 0) + 3
 		"robin":
 			for ally in _poorest(player, unit).slice(0, 2):
-				_change(player, ally, 2)
+				_change(player, ally, 3)
 		"wukong":
 			boards[player].append({"uid": _uid(), "id": CardDB.CLONE, "row": unit.row})
 		"anubis":
@@ -452,9 +452,11 @@ func _poorest(player: int, me: Dictionary) -> Array:
 
 # --- Outils des effets ---------------------------------------------------------------
 
-## L'effet dont le bonus est actif, ou "".
+## L'effet dont le bonus est actif, ou "". Un soutien n'agit que depuis l'arrière.
 func _buff(unit: Dictionary) -> String:
-	return "" if unit.has("muted") or unit.has("no_buff") else unit.id
+	if unit.has("muted") or unit.has("no_buff") or (unit.row == FRONT and CardDB.is_support(unit.id)):
+		return ""
+	return unit.id
 
 
 ## {"side": int, "unit": Dictionary}, ou {} si la carte n'est plus en jeu.
@@ -478,9 +480,9 @@ func _found_power(uid: int) -> int:
 	return power_of(found.side, found.unit)
 
 
-## Une carte figée ou cachée n'est atteinte par rien ; le Golem, Alice rapetissée et les protégés de Quasimodo ignorent l'adversaire.
+## Une carte cachée n'est atteinte par rien, une carte figée ne reçoit plus d'aide ; le Golem, Alice rapetissée et les protégés de Quasimodo ignorent l'adversaire.
 func _can_target(by: int, side: int, unit: Dictionary) -> bool:
-	if unit.has("frozen") or unit.has("hidden"):
+	if unit.has("hidden") or (unit.has("frozen") and side == by):
 		return false
 	return side == by or not (unit.has("tiny") or _buff(unit) == "golem" or is_guarded(unit))
 
@@ -504,7 +506,10 @@ func _aim(by: int, uid: Variant) -> Dictionary:
 
 ## Change la Force d'une carte en jeu.
 func _change(side: int, unit: Dictionary, amount: int) -> void:
-	if unit.has("frozen") or (amount < 0 and _buff(unit) == "dorian"):
+	if amount < 0 and _buff(unit) == "dorian":
+		return
+	if unit.has("frozen"):
+		unit.frozen = maxi(0, unit.frozen + mini(0, amount))
 		return
 	# Une Force ne descend pas sous 0 : le malus en trop est oublié.
 	unit.bonus = unit.get("bonus", 0) + maxi(amount, -power_of(side, unit))
@@ -516,6 +521,7 @@ func _eliminate(side: int, unit: Dictionary, by: int) -> void:
 		return
 	if _buff(unit) == "chaperon" and not unit.has("saved"):
 		unit.saved = true
+		unit.erase("frozen")
 		unit.bonus = 0
 		unit.own = 2
 		return
@@ -523,6 +529,7 @@ func _eliminate(side: int, unit: Dictionary, by: int) -> void:
 	_to_discard(unit.id)
 	if by != side:
 		players[by].kills += 1
+		players[by].hunted += 1
 
 
 ## Un héros rejoint toujours la défausse de son propre deck.
@@ -684,22 +691,35 @@ func _finish_round() -> void:
 ## Baba Yaga revient en main, avec les meilleures cartes non jouées. Le reste part à la défausse.
 func _keep_cards(player: int) -> void:
 	var p := players[player]
-	var kept: Array[Dictionary] = []
+	p.kept = []
+	p.spare = []
 	for unit: Dictionary in boards[player]:
 		if _buff(unit) == "baba_yaga":
-			kept.append({"id": unit.id, "kept": true})
+			p.kept.append({"id": unit.id, "kept": true})
 		else:
 			_to_discard(unit.id)
+	p.returned = p.kept.size()
 	var left := p.hand.filter(func(c: Dictionary) -> bool: return CardDB.is_hero(c.id))
 	left.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return _keep_value(a) > _keep_value(b))
 	for card: Dictionary in left:
-		if kept.size() < MAX_KEPT:
-			card.kept = true
-			card.erase("seen")
-			kept.append(card)
-		else:
+		card.kept = true
+		card.erase("seen")
+		(p.kept if p.kept.size() < MAX_KEPT else p.spare).append(card)
+		if card in p.spare:
 			_to_discard(card.id)
-	p.kept = kept
+
+
+## Entre deux manches, le joueur peut garder une carte non jouée à la place d'une autre.
+func swap_kept(player: int, kept_index: int, spare_index: int) -> bool:
+	var p := players[player]
+	if phase != Phase.RESULT or kept_index < p.returned or kept_index >= p.kept.size() or spare_index < 0 or spare_index >= p.spare.size():
+		return false
+	var out := p.kept[kept_index]
+	p.kept[kept_index] = p.spare[spare_index]
+	p.spare[spare_index] = out
+	p.discard.erase(p.kept[kept_index].id)
+	_to_discard(out.id)
+	return true
 
 
 ## Intérêt d'une carte en main, pour choisir celles qu'on garde ou que Merlin renforce.

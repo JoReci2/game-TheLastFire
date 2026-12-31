@@ -3,11 +3,13 @@ extends RefCounted
 ## Préférences et résultats du joueur, conservés d'un match à l'autre.
 ## Toutes les cartes sont disponibles dès le premier match : les niveaux ne donnent que des récompenses visuelles.
 
+const ANY_MANNER := -1  ## style tiré au sort à chaque match
 const DEFAULT_PATH := "user://progression.json"
 
 enum Mode { TRAINING, CASUAL, RANKED }  ## Entraînement, Décontracté, Compétitif
 const XP_MODES: Array[Mode] = [Mode.TRAINING, Mode.CASUAL]  ## modes qui rapportent de l'expérience
 const XP_WIN := 100
+const XP_LEVEL_BONUS: Array[int] = [0, 20, 50]  ## ajouté à une victoire selon la difficulté
 const XP_LOSS := 40
 const XP_FIRST_LEVEL := 100  ## pour passer du niveau 1 au niveau 2
 const XP_LEVEL_STEP := 50    ## chaque niveau demande un peu plus que le précédent
@@ -24,6 +26,11 @@ var xp := 0          ## expérience totale, dont se déduit le niveau du joueur
 var music := 6      ## volumes de 0 à 10
 var effects := 8
 var muted := false
+var fullscreen := false
+var manner := ANY_MANNER   ## style de l'adversaire
+var challenges: Array[String] = []  ## défis réussis
+var by_deck := {"alliance": [0, 0], "ombre": [0, 0]}  ## matchs joués et gagnés avec chaque camp
+var heroes := {}     ## héros joués : nombre de fois
 
 
 func _init(save_path := DEFAULT_PATH) -> void:
@@ -31,14 +38,26 @@ func _init(save_path := DEFAULT_PATH) -> void:
 	_load()
 
 
-## Enregistre un match terminé et renvoie l'expérience gagnée.
-func record_match(victory: bool, mode: Mode) -> int:
+static func win_xp(difficulty: int) -> int:
+	return XP_WIN + XP_LEVEL_BONUS[difficulty]
+
+
+## Enregistre un match terminé et renvoie l'expérience gagnée. « challenge » : le défi réussi, ou "".
+func record_match(victory: bool, mode: Mode, difficulty := 0, deck := "", used: Array[String] = [], challenge := "") -> int:
 	played += 1
 	if victory:
 		won += 1
+	if by_deck.has(deck):
+		by_deck[deck][0] += 1
+		by_deck[deck][1] += 1 if victory else 0
+	for id in used:
+		heroes[id] = heroes.get(id, 0) + 1
 	var gain := 0
 	if mode in XP_MODES:
-		gain = XP_WIN if victory else XP_LOSS
+		gain = win_xp(difficulty) if victory else XP_LOSS
+		if challenge != "" and challenge not in challenges:
+			challenges.append(challenge)
+			gain += Challenges.BONUS_XP
 		xp = mini(xp + gain, XP_MAX)
 	save()
 	return gain
@@ -63,6 +82,23 @@ func set_level(value: int) -> void:
 func set_timed(value: bool) -> void:
 	timed = value
 	save()
+
+
+func set_manner(value: int) -> void:
+	manner = value
+	save()
+
+
+func set_fullscreen(value: bool) -> void:
+	fullscreen = value
+	save()
+
+
+## Les héros les plus joués, du plus au moins fréquent.
+func favourites(count: int) -> Array:
+	var ids := heroes.keys()
+	ids.sort_custom(func(a: String, b: String) -> bool: return heroes[a] > heroes[b])
+	return ids.slice(0, count)
 
 
 func set_look(id: String) -> void:
@@ -92,8 +128,8 @@ func save() -> void:
 	if file == null:
 		push_warning("Progression non sauvegardée : %s" % error_string(FileAccess.get_open_error()))
 		return
-	file.store_string(JSON.stringify({"version": 8, "level": level, "timed": timed, "look": look, "gear": gear, "played": played, "won": won, "xp": xp,
-		"music": music, "effects": effects, "muted": muted}))
+	file.store_string(JSON.stringify({"version": 9, "level": level, "timed": timed, "look": look, "gear": gear, "played": played, "won": won, "xp": xp,
+		"music": music, "effects": effects, "muted": muted, "fullscreen": fullscreen, "manner": manner, "challenges": challenges, "by_deck": by_deck, "heroes": heroes}))
 
 
 ## Un fichier absent ou abîmé donne simplement les réglages de départ.
@@ -119,6 +155,24 @@ func _load() -> void:
 	music = clampi(_number(data, "music", music), 0, 10)
 	effects = clampi(_number(data, "effects", effects), 0, 10)
 	muted = data.get("muted", false) is bool and data.get("muted", false)
+	fullscreen = data.get("fullscreen", false) is bool and data.get("fullscreen", false)
+	manner = clampi(_number(data, "manner", ANY_MANNER), ANY_MANNER, AiPlayer.STYLES.size() - 1)
+	var done: Variant = data.get("challenges")
+	if done is Array:
+		for id: Variant in done:
+			if id is String and not Challenges.find(id).is_empty() and id not in challenges:
+				challenges.append(id)
+	var sides: Variant = data.get("by_deck")
+	if sides is Dictionary:
+		for deck: String in by_deck:
+			var tally: Variant = sides.get(deck)
+			if tally is Array and tally.size() == 2 and tally[0] is float and tally[1] is float:
+				by_deck[deck] = [maxi(0, int(tally[0])), clampi(int(tally[1]), 0, maxi(0, int(tally[0])))]
+	var counts: Variant = data.get("heroes")
+	if counts is Dictionary:
+		for id: Variant in counts:
+			if id is String and CardDB.CARDS.has(id) and CardDB.is_hero(id):
+				heroes[id] = maxi(0, _number(counts, id))
 
 
 func _number(data: Dictionary, key: String, default := 0) -> int:

@@ -9,29 +9,48 @@ enum Level { EASY, NORMAL, HARD }
 ## mistakes : fréquence des coups joués sans réfléchir. Il ne triche à aucun niveau.
 const LEVELS := {
 	Level.EASY: {"name": "Facile", "budget": 0.45, "noise": 8.0, "mistakes": 0.45},
-	Level.NORMAL: {"name": "Normal", "budget": 0.65, "noise": 6.0, "mistakes": 0.2},
-	Level.HARD: {"name": "Difficile", "budget": 1.0, "noise": 1.0, "mistakes": 0.0},
+	Level.NORMAL: {"name": "Normal", "budget": 0.6, "noise": 6.0, "mistakes": 0.32},
+	Level.HARD: {"name": "Difficile", "budget": 1.0, "noise": 1.0, "mistakes": 0.12},
+}
+
+## Les styles changent ses goûts, pas son habileté. budget : part de ses braises hors manche décisive. front, back : attrait
+## de chaque ligne. strong, debuff : attrait à l'achat de la Force et des malus. quit : avance à partir de laquelle il passe.
+enum Manner { BALANCED, BOLD, THRIFTY, TRICKSTER }
+const STYLES := {
+	Manner.BALANCED: {"name": "Équilibré", "hint": "s'adapte à la situation.", "budget": 1.0, "front": 0.0, "back": 0.0, "strong": 0.0, "debuff": 0.0, "quit": 1.1},
+	Manner.BOLD: {"name": "Agressif", "hint": "joue à l'avant et attaque dès qu'il peut.", "budget": 1.0, "front": 1.5, "back": 0.0, "strong": 0.4, "debuff": 0.0, "quit": 1.4},
+	Manner.THRIFTY: {"name": "Économe", "hint": "dépense peu, puis achète une grosse main.", "budget": 0.85, "front": 0.0, "back": 0.0, "strong": 0.0, "debuff": 0.0, "quit": 0.95},
+	Manner.TRICKSTER: {"name": "Piégeur", "hint": "cherche les malus et s'abrite à l'arrière.", "budget": 1.0, "front": 0.0, "back": 0.6, "strong": 0.0, "debuff": 2.0, "quit": 1.1},
 }
 
 var me: int
 var level: Dictionary
+var style: Dictionary
 var rng := RandomNumberGenerator.new()
 
 
-func _init(player: int, seed_value: int = -1, difficulty: Level = Level.HARD) -> void:
+func _init(player: int, seed_value: int = -1, difficulty: Level = Level.HARD, manner: Manner = Manner.BALANCED) -> void:
 	me = player
 	level = LEVELS[difficulty]
+	style = STYLES[manner]
 	if seed_value >= 0:
 		rng.seed = seed_value
 	else:
 		rng.randomize()
 
 
+## Ce que perd un camp privé de cette carte, d'après des matchs simulés : 8 pour la plus précieuse, 2 pour les autres.
+const THREATS := {"golem": 8, "lupin": 7, "merlin": 6, "quasimodo": 5, "hercule": 5, "monte_cristo": 4, "chaperon": 4, "cyrano": 4,
+	"anubis": 6, "loki": 6, "invisible": 6, "carmilla": 6, "cthulhu": 6, "fantome": 5, "dracula": 5, "moriarty": 4, "jekyll": 4, "creature": 4}
+## Part de hasard à tous les niveaux, pour ne pas retirer toujours les mêmes cartes.
+const BAN_WHIM := 7.0
+
+
 ## Cartes à retirer du deck adverse : les plus utiles, avec plus ou moins de discernement.
 func choose_bans(state: MatchState) -> Array[String]:
 	var scored: Array = []
 	for id in CardDB.deck_cards(state.players[1 - me].deck_id):
-		scored.append([_buy_value(id) + rng.randf() * (level.noise + 2.0), id])
+		scored.append([THREATS.get(id, 2) + rng.randf() * (level.noise + BAN_WHIM), id])
 	scored.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
 	var bans: Array[String] = []
 	for entry: Array in scored.slice(0, CardDB.MAX_BANS):
@@ -44,13 +63,16 @@ func choose_purchase(state: MatchState) -> Array[int]:
 	var p := state.players[me]
 	var budget := ceili(p.embers * level.budget)
 	var decisive := maxi(p.wins, state.players[1 - me].wins) >= MatchState.WINS_NEEDED - 1
+	if not decisive and state.round_number > 1:
+		budget = ceili(budget * style.budget)
 	# Avec peu de braises, il économise parfois pour la manche suivante.
 	if not decisive and state.round_number > 1 and p.embers < 12 and rng.randf() < 0.4:
 		budget = 3
 	var slots := MatchState.HAND_SIZE - p.kept.size()
 	var values: Array[float] = []
 	for id in p.offer:
-		values.append(_buy_value(id) + rng.randf() * level.noise)
+		var card := CardDB.get_card(id)
+		values.append(_buy_value(id) + rng.randf() * level.noise + card.power * style.strong + (style.debuff if card.kind == "debuff" else 0.0))
 	var best: Array[int] = []
 	var best_value := -1.0
 	for mask in 1 << p.offer.size():
@@ -138,14 +160,14 @@ func _promise(state: MatchState, side: int, unit: Dictionary) -> float:
 func _best_move(state: MatchState, index: int) -> Dictionary:
 	var card := state.players[me].hand[index]
 	var id: String = card.id
-	var choices := state.options(me, index)
-	if choices.is_empty():
-		choices = [null]
 	var before := _lead(state)
 	var base := _prospects(state) - CardDB.force(card) * 0.7
 	var risk := _risk(state)
 	var best := {}
 	for row: int in [MatchState.FRONT, MatchState.BACK]:
+		var choices := state.options(me, index, row)
+		if choices.is_empty():
+			choices = [null]
 		for choice: Variant in choices:
 			var trial := state.copy_for(me, rng.randi())
 			trial.play(me, index, row, choice)
@@ -154,7 +176,7 @@ func _best_move(state: MatchState, index: int) -> Dictionary:
 			if trial.phase != MatchState.Phase.COMBAT:  # la manche est finie : le résultat est connu
 				trial.phase = MatchState.Phase.COMBAT
 			var gain := _lead(trial) - before
-			var worth := gain + _prospects(trial) - base - _risk(trial) + risk + rng.randf() * 0.4
+			var worth: float = gain + _prospects(trial) - base - _risk(trial) + risk + rng.randf() * 0.4 + (style.front if row == MatchState.FRONT else style.back)
 			if best.is_empty() or worth > best.worth:
 				best = {"index": index, "row": row, "choice": choice, "gain": gain, "worth": worth, "cost": CardDB.cost(id)}
 	return best
@@ -234,7 +256,7 @@ func choose_action(state: MatchState) -> Dictionary:
 
 	var threat := state.players[foe].hand.size() * (3.0 + 0.22 * state.players[foe].spent)
 	var last_chance := state.players[foe].wins >= MatchState.WINS_NEEDED - 1
-	if lead > threat * 1.1 and may_pass:
+	if lead > threat * style.quit and may_pass:
 		return {"pass": true}
 	# Il n'abandonne une manche d'entrée que s'il a économisé à l'achat.
 	var invested := p.spent > 3 and MatchState.HAND_SIZE - p.hand.size() < 2
@@ -257,9 +279,10 @@ func choose_action(state: MatchState) -> Dictionary:
 
 ## Un coup de débutant : une cible et une ligne au hasard.
 func _careless_move(state: MatchState, index: int) -> Dictionary:
-	var choices := state.options(me, index)
+	var row := rng.randi_range(0, 1)
+	var choices := state.options(me, index, row)
 	var choice: Variant = null if choices.is_empty() else choices[rng.randi_range(0, choices.size() - 1)]
-	return {"index": index, "row": rng.randi_range(0, 1), "choice": choice}
+	return {"index": index, "row": row, "choice": choice}
 
 
 func _wants_to_wait(card: Dictionary) -> bool:

@@ -29,9 +29,11 @@ var masked := false      ## carte que l'adversaire nous cache
 var face_down := false   ## carte montrée de dos, avant de se retourner
 var back := ""          ## dos de carte de son propriétaire
 var targetable := false  ## carte en jeu que l'effet choisi peut viser
+var clickable := false   ## petite carte qu'on peut cliquer, sans la signaler en jaune
 var brief := false       ## sans le texte des effets, pour les petites cartes
 var note := ""           ## étiquette : « Bloqué », « Vue »…
 var status := ""         ## état en jeu : « Figée », « Sans effet »…
+var forecast: Array[String] = []  ## ce que donnerait une attaque sur cette carte, en deux lignes
 var stamped := false     ## carte éliminée du deck adverse
 var stamp_scale := 1.0:
 	set(value):
@@ -85,7 +87,7 @@ func _ready() -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
-	if disabled or (compact and not targetable):
+	if disabled or (compact and not targetable and not clickable):
 		return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		accept_event()
@@ -192,6 +194,9 @@ func _draw_wide() -> void:
 	var under := 32.0 if big else 23.0
 	draw_string(Style.TITLE, Vector2(left, under - 8 if big else 17.0), title, HORIZONTAL_ALIGNMENT_LEFT, -1, name_size, Style.PAPER if dark else Style.INK)
 	draw_effect(self, fit_effect(card, room, size.y - under - 4, 20 if big else 16, 12), Vector2(left, under), dark)
+	if note != "":
+		draw_rect(Rect2(0, size.y / 2 - 12, art.size.x, 24), Style.INK)
+		draw_string(Style.BODY, Vector2(0, size.y / 2 + 6), note, HORIZONTAL_ALIGNMENT_CENTER, art.size.x, 15, Style.SUN)
 	if stamped:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(Style.INK, 0.45))
 		draw_set_transform(size / 2, deg_to_rad(-9), Vector2.ONE * stamp_scale)
@@ -295,7 +300,11 @@ func _draw_unit() -> void:
 	var top := 18.0 if status != "" else 5.0
 	var side := size.y - 24 - top
 	draw_texture_rect(_art, Rect2((size.x - side) / 2 + 3, top, side, side), false, shade)
-	if status != "":
+	if not forecast.is_empty():
+		draw_colored_polygon(Style.slanted(Rect2(2, 0, size.x - 4, 50)), Color(Style.INK, 0.92))
+		for i in forecast.size():
+			draw_string(Style.TITLE, Vector2(2, 21 + i * 22), forecast[i], HORIZONTAL_ALIGNMENT_CENTER, size.x, 20 if i == 0 else 17, Style.SUN if i == 0 else Style.PAPER)
+	elif status != "":
 		draw_colored_polygon(Style.slanted(Rect2(3, 0, size.x - 6, 17)), Color(Style.INK, 0.85))
 		draw_string(Style.BODY, Vector2(4, 13), status, HORIZONTAL_ALIGNMENT_CENTER, size.x, Style.fit(Style.BODY, status, 13, size.x - 12), Style.SUN)
 	var slant := size.y * Style.SKEW / 2
