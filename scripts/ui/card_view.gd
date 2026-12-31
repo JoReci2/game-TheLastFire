@@ -26,6 +26,8 @@ var selected := false
 var disabled := false
 var highlighted := false
 var masked := false      ## carte que l'adversaire nous cache
+var face_down := false   ## carte montrée de dos, avant de se retourner
+var back := ""          ## dos de carte de son propriétaire
 var targetable := false  ## carte en jeu que l'effet choisi peut viser
 var brief := false       ## sans le texte des effets, pour les petites cartes
 var note := ""           ## étiquette : « Bloqué », « Vue »…
@@ -93,7 +95,10 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _draw() -> void:
-	if compact:
+	if face_down:
+		draw_style_box(Style.box(Style.PAPER, false, 10), Rect2(Vector2.ZERO, size).grow(3))
+		RewardArt.draw_back(self, back, Rect2(Vector2.ZERO, size))
+	elif compact:
 		_draw_unit()
 	elif wide:
 		_draw_wide()
@@ -258,12 +263,25 @@ static func _wrap(text: String, font_size: int, width: float) -> PackedStringArr
 	return lines
 
 
+## Retourne la carte, d'abord montrée de dos.
+func reveal(owner_back: String, delay: float) -> void:
+	back = owner_back
+	face_down = true
+	var t := create_tween()
+	t.tween_interval(delay)
+	t.tween_property(self, "scale:x", 0.05, 0.09)
+	t.tween_callback(func() -> void:
+		face_down = false
+		queue_redraw())
+	t.tween_property(self, "scale:x", 1.0, 0.13).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+
+
 ## Dos d'une carte cachée.
 func _draw_back(rect: Rect2) -> void:
-	draw_rect(rect, Style.NIGHT)
+	RewardArt.draw_back(self, back, rect)
 	var middle := rect.get_center()
 	var radius := rect.size.y * 0.36
-	Style.star(self, middle, radius * 1.25, Color(Style.ROSE, 0.55), 0.3, 8)
+	draw_circle(middle, radius, Color(Style.INK, 0.8), true, -1.0, true)
 	draw_string(Style.TITLE, Vector2(rect.position.x, middle.y + radius * 0.62), "?", HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, int(radius * 1.8), Style.PAPER)
 
 

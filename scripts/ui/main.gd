@@ -4,6 +4,7 @@ extends Control
 const ME := 0
 const FOE := 1
 const FOE_DELAY := 1.1
+const START_BANNER := 1.5   ## annonce de qui commence la manche
 const FLIGHT := 0.43       ## une carte vole de la main à sa ligne
 const CLOSE_UP := 1.1      ## plan rapproché d'une capacité qui détruit ou retourne une unité
 const FLING := 0.38        ## l'unité détruite quitte la ligne
@@ -19,7 +20,7 @@ const RULES := """Gagnez 3 manches avant votre adversaire. Une manche se gagne a
 
 ACHAT. Dépensez vos braises pour choisir jusqu'à 6 cartes. Les places vides deviennent des Recrues gratuites.
 
-COMBAT. Chacun son tour, posez une carte ou passez. Après avoir passé, vous ne jouez plus de la manche.
+COMBAT. Chacun son tour, posez une carte ou passez. Après avoir passé, vous ne jouez plus de la manche. Le premier à jouer est tiré au sort, puis le vainqueur d'une manche commence la suivante.
 
 HÉROS. Chaque héros a un seul effet : un bonus pour votre camp (étiquette verte) ou un malus pour l'adversaire (étiquette rose). Aucune carte ne vous pénalise.
 
@@ -81,6 +82,7 @@ var progress := Progress.new()
 var mode := Progress.Mode.TRAINING  ## seul mode jouable pour l'instant
 var xp_gain := 0                 ## expérience rapportée par le dernier match
 var looks: Array[String] = ["", ""]  ## héros qui représente chaque joueur pendant le match
+var gears: Array[Dictionary] = [{}, {}]  ## titre, cadre et dos de cartes de chaque joueur
 
 
 func _ready() -> void:
@@ -184,6 +186,7 @@ func start_match(with_clock: bool) -> void:
 	game = MatchState.new(-1, [mine, CardDB.other_deck(mine)])
 	ai = AiPlayer.new(FOE, -1, progress.level)
 	looks = [_my_look(mine), _foe_look(CardDB.other_deck(mine))]
+	gears = [progress.gear, Rewards.random_gear(progress.player_level())]
 	bans = []
 	ban_left = MatchState.BAN_SECONDS
 	steps = []
@@ -252,10 +255,14 @@ func confirm_purchase() -> void:
 	clocks = [MatchState.COMBAT_SECONDS, MatchState.COMBAT_SECONDS]
 	_unselect()
 	journal.append("Vous commencez." if game.turn == ME else "L'adversaire commence.")
-	foe_wait = FOE_DELAY
+	foe_wait = FOE_DELAY + START_BANNER  # l'adversaire attend la fin de l'annonce
 	shown_scores = [0.0, 0.0]
 	fx.flash(0.3)
 	show_combat(true)
+	fx.banner("Manche %d" % game.round_number, "Vous commencez" if game.turn == ME else "L'adversaire commence",
+		Style.SUN if game.turn == ME else Style.accent(game.players[FOE].deck_id), game.turn == ME, START_BANNER)
+	if game.turn == ME:
+		sound.play("a_vous")
 
 
 func _unselect() -> void:
@@ -343,6 +350,7 @@ func _do_pass(side: int) -> void:
 	sound.play("passe")
 	fx.pop("Passe", Vector2(520, 383 if side == ME else 140), 54, Color.WHITE)
 	_close_round(_show_changes(before))
+	_call_player(side)
 
 
 func _foe_plays() -> void:
@@ -446,7 +454,7 @@ func _animate_play(side: int, index: int, row: int, before: Array[Dictionary], c
 		row_view.target = false
 		row_view.queue_redraw()
 	var to := _landing(row)
-	fx.fly(card, masked, from, to, FLIGHT)
+	fx.fly(card, masked, from, to, FLIGHT, gears[side].back, side == FOE)
 	sound.play("vol", 0.08)
 	var at := FLIGHT
 	touched = touched or not gone.is_empty() or not turned.is_empty()
@@ -512,6 +520,14 @@ func _land(hand_index: int, to: Vector2, before: Array[Dictionary], turned: Arra
 		for i in range(hand_index, hand_views.size()):
 			_slide(hand_views[i], Vector2(HAND_STEP, 0), 0.3)
 	_close_round()
+	_call_player(ME if hand_index >= 0 else FOE)
+
+
+## Prévient le joueur que l'adversaire vient de finir son tour.
+func _call_player(who_played: int) -> void:
+	if who_played == FOE and game.phase == MatchState.Phase.COMBAT and game.turn == ME:
+		fx.pop("À vous !", Vector2(484, 262), 56)
+		sound.play("a_vous")
 
 
 ## Fait sauter les gains et pertes au-dessus des cartes. Renvoie vrai si quelque chose a changé.
@@ -677,6 +693,7 @@ func show_play() -> void:
 	_new_screen(Backdrop.create(Backdrop.Mode.ONE, CardDB.ALLIANCE))
 	ink = Style.INK
 	_portrait(_my_look(CardDB.ALLIANCE), Rect2(890, 150, 440, 587))
+	screen.add_child(FrameView.create({"title": progress.gear.title, "frame": ""}, Rect2(945, 120, 300, 500)))
 	_button("Changer d'apparence", Rect2(960, 644, 270, 58), show_looks)
 	_label("Jouer", Vector2(60, 28), 48)
 	_panel(Rect2(60, 110, 850, 500))
@@ -695,8 +712,8 @@ func show_play() -> void:
 			_mark_chosen(choice)
 	_label(LEVEL_HINTS[progress.level], Vector2(104, 470), 18, ink, 762)
 	screen.add_child(XpBar.create(progress.xp, Rect2(104, 536, 390, 52)))
-	_label("Victoire : +%d XP. Défaite : +%d XP.\nMatchs gagnés : %d sur %d" % [Progress.XP_WIN, Progress.XP_LOSS,
-		progress.won, progress.played], Vector2(536, 534), 16)
+	_label("Victoire : +%d XP. Défaite : +%d XP.\nMatchs gagnés : %d sur %d\n%s" % [Progress.XP_WIN, Progress.XP_LOSS,
+		progress.won, progress.played, _next_reward()], Vector2(520, 522), 15)
 	_button("Retour", Rect2(72, 648, 220, 56), show_menu)
 	_button("Lancer le match", Rect2(590, 640, 310, 66), func() -> void: start_match(progress.timed), true)
 
@@ -706,7 +723,8 @@ func show_looks() -> void:
 	_new_screen(Backdrop.create(Backdrop.Mode.ONE, CardDB.ALLIANCE))
 	ink = Style.INK
 	_label("Apparence", Vector2(60, 28), 48)
-	_label("Le personnage que votre adversaire voit. Vos cartes ne changent pas.", Vector2(340, 54), 16)
+	_look_tabs(true)
+	_label("Le personnage que votre adversaire voit. Vos cartes ne changent pas.", Vector2(316, 652), 15, ink, 300)
 	_panel(Rect2(60, 106, 850, 522))
 	var top := 114.0
 	for deck: String in CardDB.DECKS:
@@ -728,6 +746,50 @@ func show_looks() -> void:
 	follow.tooltip_text = "Le roi Arthur pour l'Alliance, Dracula pour l'Ombre."
 	if progress.look == "":
 		_mark_chosen(follow)
+
+
+func _look_tabs(on_looks: bool) -> void:
+	var character := _button("Personnage", Rect2(400, 36, 220, 52), show_looks)
+	var rewards := _button("Récompenses", Rect2(640, 36, 220, 52), show_rewards)
+	_mark_chosen(character if on_looks else rewards)
+
+
+func _next_reward() -> String:
+	var reward := Rewards.next(progress.player_level())
+	return "Toutes les récompenses sont à vous !" if reward.is_empty() else "Niveau %d : %s" % [reward.level, Rewards.describe(reward)]
+
+
+## Titre, cadre et dos de cartes obtenus avec les niveaux. Rien ici ne change la force du joueur.
+func show_rewards() -> void:
+	_new_screen(Backdrop.create(Backdrop.Mode.ONE, CardDB.ALLIANCE))
+	ink = Style.INK
+	_label("Apparence", Vector2(60, 28), 48)
+	_look_tabs(false)
+	_panel(Rect2(60, 106, 850, 522))
+	var top := 110.0
+	for kind: String in Rewards.KINDS:
+		_label({"title": "Titres", "frame": "Cadres", "back": "Dos de cartes"}[kind], Vector2(82, top), 22, Style.INK)
+		var choices_shown: Array[Dictionary] = [{}]
+		choices_shown.append_array(Rewards.of_kind(kind))
+		for i in choices_shown.size():
+			var choice := RewardButton.create(kind, choices_shown[i], progress.player_level(), choices_shown[i].get("id", "") == progress.gear[kind])
+			choice.position = Vector2(82 + i * 116, top + 36)
+			if kind == "title":
+				choice.position = Vector2(82 + (i % 4) * 204, top + 36 + (i / 4) * 47)
+			choice.pressed.connect(_choose_reward.bind(kind, choice.id))
+			screen.add_child(choice)
+		top += 136 if kind == "title" else 178
+	_portrait(_my_look(CardDB.ALLIANCE), Rect2(918, 122, 350, 470), Rect2(0, 0, 900, 1209))
+	screen.add_child(FrameView.create(progress.gear, Rect2(942, 128, 304, 464)))
+	_button("Retour", Rect2(72, 648, 220, 56), show_play, true)
+	var next := _label(_next_reward() + "\nCes récompenses sont visuelles : elles ne donnent aucun avantage.", Vector2(330, 650), 16)
+	next.size.x = 580
+
+
+func _choose_reward(kind: String, id: String) -> void:
+	sound.play("choix")
+	progress.set_gear(kind, id)
+	show_rewards()
 
 
 func _choose_look(id: String) -> void:
@@ -900,6 +962,7 @@ func show_buy(entering := false) -> void:
 	ink = Style.text_on(p.deck_id)
 	_bar(FOE, Vector2(34, 10), _kept_text(FOE), ink)
 	_label("Manche %d : composez votre main" % game.round_number, Vector2(34, 48), 36)
+	_label("Vous commencerez le combat." if game.starter == ME else "L'adversaire commencera le combat.", Vector2(610, 62), 20, Style.SUN if ink == Color.WHITE else ink)
 	_label("Éliminées de votre deck : %s.   Du deck adverse : %s." % [_names(p.removed), _names(game.players[FOE].removed)],
 		Vector2(34, 96), 15)
 
@@ -912,6 +975,7 @@ func show_buy(entering := false) -> void:
 		screen.add_child(card)
 		if entering:
 			_slide(card, Vector2(0, -360), 0.35, i * 0.03)
+			card.reveal(gears[ME].back, 0.3 + i * 0.03)
 
 	_label("Votre main", Vector2(34, 456), 26)
 	for slot in MatchState.HAND_SIZE:
@@ -978,9 +1042,15 @@ func show_combat(entering := false) -> void:
 	fx.duel = true
 	fx.set_score(game.score(ME), game.score(FOE, ME))
 	var my_turn := game.phase == MatchState.Phase.COMBAT and game.turn == ME
+	fx.show_turn(game.turn if game.phase == MatchState.Phase.COMBAT else -1)
 	var kind := _choice_kind() if chosen_row >= 0 else ""
 	var foe_face := _portrait(looks[FOE], Rect2(986, 4, 330, 246), Rect2(0, 150, 900, 671))
 	var my_face := _portrait(looks[ME], Rect2(940, 262, 370, 470), Rect2(0, 90, 900, 1110))
+	var foe_frame := FrameView.create(gears[FOE], Rect2(986, 16, 284, 178))
+	foe_frame.plate_left = 104  # le total de Force occupe la gauche
+	var my_frame := FrameView.create(gears[ME], Rect2(954, 292, 312, 412))
+	screen.add_child(foe_frame)
+	screen.add_child(my_frame)
 	_bar(FOE, Vector2(34, 10), _combat_details(FOE), Style.text_on(theirs))
 	for side in 2:
 		for line in 2:
@@ -1001,6 +1071,7 @@ func show_combat(entering := false) -> void:
 				var unit: Dictionary = board[u]
 				var card := CardView.create({"id": unit.id, "kept": true} if unit.id == "jekyll" and unit.has("kept") else unit.id, true)
 				card.masked = _masked(side, unit)
+				card.back = gears[side].back
 				card.power = 0 if card.masked else game.power_of(side, unit)
 				card.status = _status(unit)
 				card.tooltip_text = "Carte cachée" if card.masked else ""
@@ -1033,9 +1104,12 @@ func show_combat(entering := false) -> void:
 		hand_views.append(card)
 		if entering:
 			_slide(card, Vector2(0, 230), 0.35, i * 0.05)
+			card.reveal(gears[ME].back, 0.35 + i * 0.05)
 	if entering:
 		_slide(foe_face, Vector2(330, 0), 0.4)
 		_slide(my_face, Vector2(370, 0), 0.4)
+		_slide(foe_frame, Vector2(330, 0), 0.4)
+		_slide(my_frame, Vector2(370, 0), 0.4)
 
 	var hint := journal[-1] if not journal.is_empty() else ""
 	if my_turn:
@@ -1211,6 +1285,7 @@ func _show_result() -> void:
 	var details := _label(lines, Vector2(88, 306), 18, Style.INK, 510)
 	panel.size.y = details.get_line_count() * (details.get_line_height() + 3) + 34
 	if over:
+		screen.add_child(FrameView.create({"title": gears[result.winner].title, "frame": ""}, Rect2(780, 200, 300, 490)))
 		if xp_gain > 0:
 			_show_xp(panel.position.y + panel.size.y + 14)
 		_button("Rejouer", Rect2(70, 616, 250, 64), start_match.bind(timed), true)
@@ -1230,10 +1305,19 @@ func _show_xp(top: float) -> void:
 	var level: int = Progress.level_at(progress.xp).level
 	var tween := bar.create_tween()
 	tween.tween_property(bar, "xp", float(progress.xp), 1.2).set_delay(0.7).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	var earned := Rewards.between(Progress.level_at(progress.xp - xp_gain).level, level)
+	if not earned.is_empty():
+		_button("Voir ma récompense", Rect2(526, 624, 260, 50), func() -> void:
+			sound.music("menu")
+			show_rewards())
 	if level > Progress.level_at(progress.xp - xp_gain).level:
 		tween.tween_callback(func() -> void:
 			sound.play("bonus")
-			fx.pop("Niveau %d !" % level, Vector2(342, top), 54, Style.SUN))
+			fx.pop("Niveau %d !" % level, Vector2(342, top), 54, Style.SUN)
+			for reward in earned:
+				var won := _label("Récompense : " + Rewards.describe(reward), Vector2(70, minf(top + 80, 584)), 22, Style.SUN)
+				won.add_theme_color_override("font_outline_color", Style.INK)
+				won.add_theme_constant_override("outline_size", 8))
 
 
 ## L'unité la plus forte du vainqueur s'affiche en grand à la fin d'une manche.

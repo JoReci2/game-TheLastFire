@@ -1,7 +1,7 @@
 class_name Progress
 extends RefCounted
 ## Préférences et résultats du joueur, conservés d'un match à l'autre.
-## Toutes les cartes sont disponibles dès le premier match : rien n'est à débloquer.
+## Toutes les cartes sont disponibles dès le premier match : les niveaux ne donnent que des récompenses visuelles.
 
 const DEFAULT_PATH := "user://progression.json"
 
@@ -17,6 +17,7 @@ var path: String
 var level := AiPlayer.Level.EASY  ## difficulté choisie
 var timed := true   ## matchs avec chrono
 var look := ""      ## héros qui représente le joueur, ou "" pour suivre le camp tiré au sort
+var gear := {"title": "", "frame": "", "back": ""}  ## récompenses portées, "" pour aucune
 var played := 0
 var won := 0
 var xp := 0          ## expérience totale, dont se déduit le niveau du joueur
@@ -69,6 +70,16 @@ func set_look(id: String) -> void:
 	save()
 
 
+## Niveau du joueur, à ne pas confondre avec `level`, la difficulté.
+func player_level() -> int:
+	return level_at(xp).level
+
+
+func set_gear(kind: String, id: String) -> void:
+	gear[kind] = _reward(kind, id)
+	save()
+
+
 func set_sound(music_volume: int, effects_volume: int, silent: bool) -> void:
 	music = clampi(music_volume, 0, 10)
 	effects = clampi(effects_volume, 0, 10)
@@ -81,7 +92,7 @@ func save() -> void:
 	if file == null:
 		push_warning("Progression non sauvegardée : %s" % error_string(FileAccess.get_open_error()))
 		return
-	file.store_string(JSON.stringify({"version": 6, "level": level, "timed": timed, "look": look, "played": played, "won": won, "xp": xp,
+	file.store_string(JSON.stringify({"version": 7, "level": level, "timed": timed, "look": look, "gear": gear, "played": played, "won": won, "xp": xp,
 		"music": music, "effects": effects, "muted": muted}))
 
 
@@ -101,6 +112,10 @@ func _load() -> void:
 	won = maxi(0, _number(data, "won"))
 	# Une sauvegarde d'avant l'expérience compte les matchs déjà joués, tous à l'entraînement.
 	xp = clampi(_number(data, "xp", won * XP_WIN + maxi(0, played - won) * XP_LOSS), 0, XP_MAX)
+	var worn: Variant = data.get("gear")
+	if worn is Dictionary:
+		for kind: String in gear:
+			gear[kind] = _reward(kind, worn.get(kind, ""))
 	music = clampi(_number(data, "music", music), 0, 10)
 	effects = clampi(_number(data, "effects", effects), 0, 10)
 	muted = data.get("muted", false) is bool and data.get("muted", false)
@@ -114,3 +129,11 @@ func _number(data: Dictionary, key: String, default := 0) -> int:
 ## L'identifiant d'un héros existant, sinon "".
 func _hero(id: Variant) -> String:
 	return id if id is String and CardDB.CARDS.has(id) and CardDB.is_hero(id) else ""
+
+
+## L'identifiant d'une récompense déjà obtenue, sinon "".
+func _reward(kind: String, id: Variant) -> String:
+	if not id is String:
+		return ""
+	var reward := Rewards.find(kind, id)
+	return id if not reward.is_empty() and reward.level <= player_level() else ""

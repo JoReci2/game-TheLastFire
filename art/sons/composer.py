@@ -336,6 +336,7 @@ SOUNDS = {
     "destruction": (lambda: layers(1.0, [(whoosh(.12, 1500, 11000, .6), 0, .6, -.3), (noise(.7, 90, 2600) * env(int(.7 * RATE), .001, .14), .08, .8, 0), (sweep(180, 38, .7) * env(int(.7 * RATE), .001, .18), .08, 1, 0)] + [(bell(rng.uniform(1800, 4200), .3, .07), .1 + .04 * i, .1, rng.uniform(-.8, .8)) for i in range(7)], .25, .7), .8),
     "passe": (lambda: layers(.7, [(whoosh(.35, 300, 2500, .3), 0, .5, 0), (tone(hz("A4"), .4, .12), .03, .5, 0), (tone(hz("D4"), .5, .16), .13, .6, 0)]), .42),
     "chrono": (lambda: layers(.12, [(tone(1100, .1, .015), 0, 1, 0), (tone(2200, .1, .008), 0, .5, 0)], .04, .1), .33),
+    "a_vous": (lambda: layers(.6, [(bell(hz(n), .5, .2), i * .11, .5, 0) for i, n in enumerate(["A5", "D6"])]), .45),
     "manche_gagnee": (lambda: layers(2.0, notes("D4 F#4 A4 D5", .13, brass, .2, 1.1) + notes("D5 F#5 A5 D6", .13, music_box, .16) + [(taiko(60), .39, .7, 0)], .35, 1.3), .7),
     "manche_perdue": (lambda: layers(2.0, notes("A4 F4 E4 D4", .2, brass, .18, 1.1) + [(taiko(48), .6, .7, 0)], .4, 1.4), .6),
     "victoire": (lambda: layers(4.2, notes("D4 D4 D4 A4 G4 A4 D5", .17, brass, .2, 2.0) + [(brass(hz(n), 2.0), 1.02, .13, p) for n, p in (("F#4", -.5), ("A4", .5), ("D3", 0))] + [(bell(hz(n), 1.6, .6), 1.02 + .08 * i, .14, (-1) ** i * .5) for i, n in enumerate(["D5", "F#5", "A5", "D6", "F#6", "A6"])] + [(taiko(58), 1.02, .9, 0), (taiko(58), .51, .5, 0)], .4, 1.8), .8),

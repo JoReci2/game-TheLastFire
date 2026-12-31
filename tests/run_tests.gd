@@ -215,6 +215,12 @@ func test_progress() -> void:
 	check(Progress.new(path).look, "meduse", "apparence conservée")
 	again.set_look("recrue")
 	check(Progress.new(path).look, "", "seul un héros sert d'apparence")
+	check(again.xp, 140, "niveau 2 pour les récompenses")
+	again.set_gear("title", "porte_flamme")
+	again.set_gear("frame", "brasier")
+	check(Progress.new(path).gear, {"title": "porte_flamme", "frame": "", "back": ""}, "seule une récompense obtenue se porte")
+	FileAccess.open(path, FileAccess.WRITE).store_string('{"xp": 50, "gear": {"title": "porte_flamme", "frame": 3}}')
+	check(Progress.new(path).gear, {"title": "", "frame": "", "back": ""}, "récompense non méritée ou abîmée ignorée")
 	FileAccess.open(path, FileAccess.WRITE).store_string('{"version": 2, "level": 1, "unlocked": ["archer"], "active": ["archer"], "pending": 1, "played": 4, "won": 3}')
 	p = Progress.new(path)
 	check([p.music, p.effects, p.muted], [6, 8, false], "ancien fichier sans volumes")
@@ -229,6 +235,13 @@ func test_progress() -> void:
 		check(Progress.new(path).look, "", "apparence inconnue ignorée")
 		check(Progress.new(path).xp, 0, "expérience abîmée ignorée")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+
+func test_rewards() -> void:
+	check(Rewards.LIST.map(func(r: Dictionary) -> int: return r.level), range(2, 21), "une récompense à chaque niveau de 2 à 20")
+	check(Rewards.between(1, 3).size(), 2, "récompenses de deux niveaux")
+	check([Rewards.next(1).id, Rewards.next(20)], ["porte_flamme", {}], "prochaine récompense")
+	check(Rewards.random_gear(1).keys(), Rewards.KINDS.keys(), "l'ordinateur porte les mêmes récompenses")
 
 
 func test_levels() -> void:
