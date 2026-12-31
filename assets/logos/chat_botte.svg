@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="-4 -4 108 108">
+<mask id="chat_botte" maskUnits="userSpaceOnUse" x="-4" y="-4" width="108" height="108">
+<g fill="#ffffff" stroke-linecap="round" stroke-linejoin="round">
+<path d="M30 10H66V56C82 60 90 68 90 86H30Z"/>
+</g>
+<g fill="#000000" stroke-linecap="round" stroke-linejoin="round">
+<rect x="24" y="26" width="48" height="6" rx="0"/>
+</g>
+</mask>
+<rect x="-4" y="-4" width="108" height="108" fill="#ffffff" mask="url(#chat_botte)"/>
+</svg>

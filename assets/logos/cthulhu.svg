@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="-4 -4 108 108">
+<mask id="cthulhu" maskUnits="userSpaceOnUse" x="-4" y="-4" width="108" height="108">
+<g fill="#ffffff" stroke-linecap="round" stroke-linejoin="round">
+<path d="M50 8C80 8 86 36 76 56H24C14 36 20 8 50 8Z"/>
+<path d="M30 56C30 72 26 78 16 84M43 56C43 76 42 82 36 92M57 56C57 76 58 82 64 92M70 56C70 72 74 78 84 84" fill="none" stroke="#ffffff" stroke-width="9"/>
+</g>
+<g fill="#000000" stroke-linecap="round" stroke-linejoin="round">
+<path d="M30 38L46 45Q42 53 36 51Q30 48 30 38ZM70 38L54 45Q58 53 64 51Q70 48 70 38Z"/>
+</g>
+</mask>
+<rect x="-4" y="-4" width="108" height="108" fill="#ffffff" mask="url(#cthulhu)"/>
+</svg>

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="-4 -4 108 108">
+<mask id="cavalier" maskUnits="userSpaceOnUse" x="-4" y="-4" width="108" height="108">
+<g fill="#ffffff" stroke-linecap="round" stroke-linejoin="round">
+<path d="M46 26C44 16 50 10 60 8L62 16C56 18 55 22 56 26C80 18 94 36 92 58C90 82 74 92 50 90C26 92 10 82 8 58C6 36 20 18 46 26Z"/>
+</g>
+<g fill="#000000" stroke-linecap="round" stroke-linejoin="round">
+<path d="M26 44L42 54L28 58ZM74 44L58 54L72 58Z"/>
+<path d="M22 66L34 70L42 66L50 72L58 66L66 70L78 66Q70 82 50 82Q30 82 22 66Z"/>
+</g>
+</mask>
+<rect x="-4" y="-4" width="108" height="108" fill="#ffffff" mask="url(#cavalier)"/>
+</svg>

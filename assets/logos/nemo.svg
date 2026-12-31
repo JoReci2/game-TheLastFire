@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="-4 -4 108 108">
+<mask id="nemo" maskUnits="userSpaceOnUse" x="-4" y="-4" width="108" height="108">
+<g fill="#ffffff" stroke-linecap="round" stroke-linejoin="round">
+<ellipse cx="50" cy="62" rx="44" ry="22"/>
+<path d="M46 46V22H62" fill="none" stroke="#ffffff" stroke-width="9"/>
+</g>
+<g fill="#000000" stroke-linecap="round" stroke-linejoin="round">
+<circle cx="32" cy="60" r="6"/>
+<circle cx="50" cy="60" r="6"/>
+<circle cx="68" cy="60" r="6"/>
+</g>
+</mask>
+<rect x="-4" y="-4" width="108" height="108" fill="#ffffff" mask="url(#nemo)"/>
+</svg>

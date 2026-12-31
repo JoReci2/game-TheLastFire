@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="-4 -4 108 108">
+<mask id="silver" maskUnits="userSpaceOnUse" x="-4" y="-4" width="108" height="108">
+<g fill="#ffffff" stroke-linecap="round" stroke-linejoin="round">
+<path d="M50 8C80 8 88 34 80 54C77 62 68 62 68 68V88H32V68C32 62 23 62 20 54C12 34 20 8 50 8Z"/>
+</g>
+<g fill="#000000" stroke-linecap="round" stroke-linejoin="round">
+<circle cx="37" cy="46" r="8"/>
+<path d="M52 36L76 40L70 56L56 54Z"/>
+<path d="M22 24L82 42" fill="none" stroke="#000000" stroke-width="4"/>
+<path d="M50 58L55 66H45Z"/>
+<rect x="42" y="76" width="4" height="12" rx="0"/>
+<rect x="54" y="76" width="4" height="12" rx="0"/>
+</g>
+</mask>
+<rect x="-4" y="-4" width="108" height="108" fill="#ffffff" mask="url(#silver)"/>
+</svg>

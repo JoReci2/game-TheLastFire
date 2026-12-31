@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="-4 -4 108 108">
+<mask id="merlin" maskUnits="userSpaceOnUse" x="-4" y="-4" width="108" height="108">
+<g fill="#ffffff" stroke-linecap="round" stroke-linejoin="round">
+<path d="M58 6L76 70H24Z"/>
+<rect x="6" y="74" width="88" height="12" rx="6"/>
+</g>
+<g fill="#000000" stroke-linecap="round" stroke-linejoin="round">
+<path d="M51.0 38.0L54.2 45.6L62.4 46.3L56.1 51.7L58.1 59.7L51.0 55.4L43.9 59.7L45.9 51.7L39.6 46.3L47.8 45.6Z"/>
+</g>
+</mask>
+<rect x="-4" y="-4" width="108" height="108" fill="#ffffff" mask="url(#merlin)"/>
+</svg>

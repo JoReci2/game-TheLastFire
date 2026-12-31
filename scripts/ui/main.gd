@@ -83,8 +83,8 @@ var quit_dialog: ConfirmationDialog
 var progress := Progress.new()
 var mode := Progress.Mode.TRAINING  ## seul mode jouable pour l'instant
 var xp_gain := 0                 ## expérience rapportée par le dernier match
-var looks: Array[String] = ["", ""]  ## héros qui représente chaque joueur pendant le match
-var gears: Array[Dictionary] = [{}, {}]  ## titre, cadre et dos de cartes de chaque joueur
+var looks: Array[String] = ["", ""]  ## héros dont le logo représente chaque joueur pendant le match
+var gears: Array[Dictionary] = [{}, {}]  ## titre, cadre, dos de cartes et couleur du logo de chaque joueur
 
 
 func _ready() -> void:
@@ -102,7 +102,10 @@ func _ready() -> void:
 	quit_dialog.cancel_button_text = "Continuer à jouer"
 	quit_dialog.confirmed.connect(show_menu)
 	add_child(quit_dialog)
-	show_menu()
+	if progress.look == "":
+		show_creation()
+	else:
+		show_menu()
 
 
 func _process(delta: float) -> void:
@@ -187,7 +190,7 @@ func start_match(with_clock: bool) -> void:
 	var mine: String = CardDB.DECKS.keys().pick_random()
 	game = MatchState.new(-1, [mine, CardDB.other_deck(mine)])
 	ai = AiPlayer.new(FOE, -1, progress.level)
-	looks = [_my_look(mine), Rewards.random_look(_foe_look(CardDB.other_deck(mine)), progress.player_level())]
+	looks = [progress.look, _foe_look(CardDB.other_deck(mine))]
 	gears = [progress.gear, Rewards.random_gear(progress.player_level())]
 	bans = []
 	ban_left = MatchState.BAN_SECONDS
@@ -198,14 +201,9 @@ func start_match(with_clock: bool) -> void:
 	show_ban(true)
 
 
-## Le héros choisi par le joueur, sinon celui qui représente son camp.
-func _my_look(deck: String) -> String:
-	return progress.look if progress.look != "" else Style.LEADERS[deck]
-
-
-## L'ordinateur prend un héros de son camp, différent de celui du joueur.
+## L'ordinateur prend le logo d'un héros de son camp, différent de celui du joueur.
 func _foe_look(deck: String) -> String:
-	return CardDB.deck_cards(deck).filter(func(id: String) -> bool: return id != Rewards.hero_of(progress.look)).pick_random()
+	return CardDB.deck_cards(deck).filter(func(id: String) -> bool: return id != progress.look).pick_random()
 
 
 func toggle_ban(id: String) -> void:
@@ -703,21 +701,15 @@ func _button(text: String, rect: Rect2, action: Callable, primary := false) -> B
 	return b
 
 
-func _portrait(id: String, rect: Rect2, crop := Rect2()) -> TextureRect:
-	var t := TextureRect.new()
-	t.texture = Style.portrait(id)
-	if crop.has_area():
-		var part := AtlasTexture.new()
-		part.atlas = t.texture
-		part.region = crop
-		t.texture = part
-	t.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	t.position = rect.position
-	t.size = rect.size
-	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	screen.add_child(t)
-	return t
+func _logo(id: String, rect: Rect2, deck := "", color := "") -> LogoView:
+	var view := LogoView.create(id, rect, deck, color)
+	screen.add_child(view)
+	return view
+
+
+## Le logo du joueur dans les menus, avec sa couleur.
+func _my_logo() -> void:
+	_logo(progress.look, Rect2(960, 220, 270, 270), "", progress.gear.color)
 
 
 func _bar(side: int, pos: Vector2, details: String, color: Color) -> void:
@@ -748,8 +740,8 @@ func show_menu() -> void:
 	fx.clear()
 	sound.music("menu")
 	_new_screen(Backdrop.create(Backdrop.Mode.MENU, CardDB.ALLIANCE))
-	var good := _portrait("arthur", Rect2(-50, 92, 480, 640))
-	var evil := _portrait("dracula", Rect2(848, 92, 480, 640))
+	var good := _logo("arthur", Rect2(70, 270, 320, 320))
+	var evil := _logo("dracula", Rect2(890, 270, 320, 320))
 	_slide(good, Vector2(-120, 0), 0.5)
 	_slide(evil, Vector2(120, 0), 0.5)
 	var japanese := _headline("最後の炎", Vector2(0, 34), 54, Style.SUN, Style.INK, true)
@@ -771,8 +763,8 @@ func show_play() -> void:
 	game = null
 	_new_screen(Backdrop.create(Backdrop.Mode.ONE, CardDB.ALLIANCE))
 	ink = Style.INK
-	_portrait(_my_look(CardDB.ALLIANCE), Rect2(890, 150, 440, 587))
-	screen.add_child(FrameView.create({"title": progress.gear.title, "frame": ""}, Rect2(945, 120, 300, 500)))
+	_my_logo()
+	screen.add_child(FrameView.create({"title": progress.gear.title, "frame": ""}, Rect2(945, 220, 300, 310)))
 	_button("Changer d'apparence", Rect2(960, 644, 270, 58), show_looks)
 	_label("Jouer", Vector2(60, 28), 48)
 	_panel(Rect2(60, 110, 850, 500))
@@ -797,75 +789,94 @@ func show_play() -> void:
 	_button("Lancer le match", Rect2(590, 640, 310, 66), func() -> void: start_match(progress.timed), true)
 
 
-## Le héros que l'adversaire verra en face de lui.
+## Le logo que l'adversaire verra en face de lui.
 func show_looks() -> void:
 	_new_screen(Backdrop.create(Backdrop.Mode.ONE, CardDB.ALLIANCE))
 	ink = Style.INK
 	_label("Apparence", Vector2(60, 28), 48)
 	_look_tabs(show_looks)
-	_label("Le personnage que votre adversaire voit. Vos cartes ne changent pas.", Vector2(316, 652), 15, ink, 300)
 	_panel(Rect2(60, 106, 850, 522))
-	var top := 114.0
+	_logo_grid(progress.look, _choose_look)
+	_my_logo()
+	_logo_name(progress.look)
+	_button("Retour", Rect2(72, 648, 220, 56), show_play, true)
+	_label("Changer de logo ne change pas vos cartes.", Vector2(330, 662), 16)
+
+
+## Au premier lancement, le joueur crée son personnage en choisissant le logo qui le représente.
+func show_creation(chosen := "") -> void:
+	_new_screen(Backdrop.create(Backdrop.Mode.ONE, CardDB.ALLIANCE))
+	ink = Style.INK
+	sound.music("menu")
+	_label("Créez votre personnage", Vector2(60, 24), 48)
+	_panel(Rect2(60, 106, 850, 522))
+	_logo_grid(chosen, func(id: String) -> void:
+		sound.play("choix")
+		show_creation(id))
+	if chosen != "":
+		_logo(chosen, Rect2(960, 220, 270, 270))
+		_logo_name(chosen)
+	_label("Vous pourrez en changer à tout moment dans Jouer, puis Apparence.", Vector2(82, 658), 16)
+	var start := _button("Commencer", Rect2(960, 640, 270, 66), func() -> void:
+		progress.set_look(chosen)
+		show_menu(), true)
+	start.disabled = chosen == ""
+
+
+## Les logos des 40 héros, par camp. « choose » reçoit l'identifiant du héros cliqué.
+func _logo_grid(chosen: String, choose: Callable) -> void:
+	_label("Choisissez votre logo : c'est lui que votre adversaire verra.", Vector2(82, 118), 20)
+	var top := 158.0
 	for deck: String in CardDB.DECKS:
 		_label(CardDB.DECKS[deck].name, Vector2(82, top), 22, Style.accent_dark(deck))
 		var ids := CardDB.deck_cards(deck)
 		for i in ids.size():
-			var face := LookButton.create(ids[i], ids[i] == Rewards.hero_of(progress.look))
-			face.position = Vector2(82 + (i % 10) * 81, top + 38 + (i / 10) * 106)
-			face.pressed.connect(_choose_look.bind(ids[i]))
-			screen.add_child(face)
-		top += 256
-	var look := _my_look(CardDB.ALLIANCE)
-	_portrait(look, Rect2(890, 150, 440, 587))
-	_look_name()
-	_button("Retour", Rect2(72, 648, 220, 56), show_play, true)
-	var follow := _button("Selon mon camp", Rect2(640, 648, 250, 56), _choose_look.bind(""))
-	follow.tooltip_text = "Le roi Arthur pour l'Alliance, Dracula pour l'Ombre."
-	if progress.look == "":
-		_mark_chosen(follow)
+			var tile := LookButton.create(ids[i], ids[i] == chosen)
+			tile.position = Vector2(82 + (i % 10) * 81, top + 36 + (i / 10) * 88)
+			tile.pressed.connect(choose.bind(ids[i]))
+			screen.add_child(tile)
+		top += 226
+
+
+## Le nom du héros choisi, sous son logo.
+func _logo_name(id: String) -> void:
+	var title := _label(CardDB.get_card(id).name, Vector2(930, 504), 30)
+	title.size.x = 330
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 
 func _look_tabs(current: Callable) -> void:
-	var tabs := {"Personnage": show_looks, "Tenues": show_outfits, "Récompenses": show_rewards}
+	var tabs := {"Logo": show_looks, "Couleurs": show_colors, "Récompenses": show_rewards}
 	for i in tabs.size():
 		var tab := _button(tabs.keys()[i], Rect2(340 + i * 188, 36, 178, 52), tabs.values()[i])
 		if tabs.values()[i] == current:
 			_mark_chosen(tab)
 
 
-## Le nom de l'apparence choisie, au-dessus du portrait.
-func _look_name() -> void:
-	var text := "Selon votre camp"
-	if progress.look != "":
-		text = Rewards.outfit(progress.look).get("name", CardDB.get_card(Rewards.hero_of(progress.look)).name)
-	var title := _label(text, Vector2(930, 40), 30)
-	title.size.x = 330
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-
-
-## Les tenues alternatives, deux tous les 5 niveaux. Un second clic rend au héros son habit d'origine.
-func show_outfits() -> void:
+## Les couleurs de logo, deux tous les 5 niveaux, après celle du camp.
+func show_colors() -> void:
 	_new_screen(Backdrop.create(Backdrop.Mode.ONE, CardDB.ALLIANCE))
 	ink = Style.INK
 	_label("Apparence", Vector2(60, 28), 48)
-	_look_tabs(show_outfits)
+	_look_tabs(show_colors)
 	_panel(Rect2(60, 106, 850, 522))
-	for i in Rewards.OUTFITS.size():
-		var outfit := Rewards.OUTFITS[i]
-		var choice := RewardButton.create("outfit", outfit, progress.player_level(), outfit.id == progress.look)
-		choice.position = Vector2(80 + (i / 2) * 206, 122 + (i % 2) * 250)
-		choice.pressed.connect(_choose_outfit.bind(outfit))
+	var colors: Array[Dictionary] = [{}]
+	colors.append_array(Rewards.COLORS)
+	for i in colors.size():
+		var choice := RewardButton.create("color", colors[i], progress.player_level(), colors[i].get("id", "") == progress.gear.color, progress.look)
+		choice.position = Vector2(81 + (i % 5) * 164, 134 + (i / 5) * 240)
+		choice.pressed.connect(_choose_color.bind(choice.id))
 		screen.add_child(choice)
-	_portrait(_my_look(CardDB.ALLIANCE), Rect2(890, 150, 440, 587))
-	_look_name()
+	_my_logo()
+	_logo_name(progress.look)
 	_button("Retour", Rect2(72, 648, 220, 56), show_play, true)
-	_label("Une tenue change votre portrait, pas vos cartes.\nCliquez de nouveau dessus pour la retirer.", Vector2(330, 650), 16)
+	_label("Une couleur change votre logo, pas vos cartes.", Vector2(330, 662), 16)
 
 
-func _choose_outfit(outfit: Dictionary) -> void:
+func _choose_color(id: String) -> void:
 	sound.play("choix")
-	progress.set_look(outfit.hero if progress.look == outfit.id else outfit.id)
-	show_outfits()
+	progress.set_gear("color", id)
+	show_colors()
 
 
 func _next_reward() -> String:
@@ -881,7 +892,7 @@ func show_rewards() -> void:
 	_look_tabs(show_rewards)
 	_panel(Rect2(60, 106, 850, 522))
 	var top := 110.0
-	for kind: String in Rewards.KINDS:
+	for kind: String in ["title", "frame", "back"]:
 		_label({"title": "Titres", "frame": "Cadres", "back": "Dos de cartes"}[kind], Vector2(82, top), 22, Style.INK)
 		var choices_shown: Array[Dictionary] = [{}]
 		choices_shown.append_array(Rewards.of_kind(kind))
@@ -893,7 +904,7 @@ func show_rewards() -> void:
 			choice.pressed.connect(_choose_reward.bind(kind, choice.id))
 			screen.add_child(choice)
 		top += 136 if kind == "title" else 178
-	_portrait(_my_look(CardDB.ALLIANCE), Rect2(918, 122, 350, 470), Rect2(0, 0, 900, 1209))
+	_my_logo()
 	screen.add_child(FrameView.create(progress.gear, Rect2(942, 128, 304, 464)))
 	_button("Retour", Rect2(72, 648, 220, 56), show_play, true)
 	var next := _label(_next_reward() + "\nCes récompenses sont visuelles : elles ne donnent aucun avantage.", Vector2(330, 650), 16)
@@ -939,7 +950,7 @@ func _panel(rect: Rect2) -> Panel:
 func show_rules() -> void:
 	_new_screen(Backdrop.create(Backdrop.Mode.ONE, CardDB.ALLIANCE))
 	ink = Style.INK
-	_portrait("arthur", Rect2(890, 150, 440, 587))
+	_my_logo()
 	_label("Règles", Vector2(60, 28), 48)
 	_panel(Rect2(60, 90, 850, 540))
 	_label(RULES, Vector2(82, 102), 15, Style.INK, 810).add_theme_constant_override("line_spacing", -2)
@@ -949,7 +960,7 @@ func show_rules() -> void:
 func show_settings() -> void:
 	_new_screen(Backdrop.create(Backdrop.Mode.ONE, CardDB.ALLIANCE))
 	ink = Style.INK
-	_portrait("arthur", Rect2(890, 150, 440, 587))
+	_my_logo()
 	_label("Paramètres", Vector2(60, 28), 48)
 	_panel(Rect2(60, 130, 800, 460))
 	_volume_line("Musique", 170, progress.music, func(value: int) -> void: progress.set_sound(value, progress.effects, false))
@@ -1159,8 +1170,8 @@ func show_combat(entering := false) -> void:
 	fx.show_turn(game.turn if game.phase == MatchState.Phase.COMBAT else -1)
 	var kind := _choice_kind() if chosen_row >= 0 else ""
 	var preys: Array[int] = game.preys(ME) if my_turn and game.attacker != 0 else ([] as Array[int])
-	var foe_face := _portrait(looks[FOE], Rect2(986, 4, 330, 246), Rect2(0, 150, 900, 671))
-	var my_face := _portrait(looks[ME], Rect2(940, 262, 370, 470), Rect2(0, 90, 900, 1110))
+	var foe_face := _logo(looks[FOE], Rect2(1110, 66, 116, 116), theirs, gears[FOE].color)
+	var my_face := _logo(looks[ME], Rect2(1112, 298, 120, 120), mine, gears[ME].color)
 	var foe_frame := FrameView.create(gears[FOE], Rect2(986, 16, 284, 178))
 	foe_frame.plate_left = 104  # le total de Force occupe la gauche
 	var my_frame := FrameView.create(gears[ME], Rect2(954, 292, 312, 412))
@@ -1392,7 +1403,7 @@ func _show_result() -> void:
 	result_shown = true
 	_new_screen(Backdrop.create(Backdrop.Mode.VICTORY, deck))
 	ink = Style.INK
-	_slide(_portrait(looks[result.winner] if over else _best_unit(result.winner), Rect2(610, -10, 640, 853)), Vector2(560, 0), 0.42)
+	_slide(_logo(looks[result.winner] if over else _best_unit(result.winner), Rect2(720, 130, 440, 440), deck, gears[result.winner].color if over else ""), Vector2(560, 0), 0.42)
 
 	var title := "Manche gagnée" if won else "Manche perdue"
 	if over:
@@ -1422,7 +1433,7 @@ func _show_result() -> void:
 	var details := _label(lines, Vector2(88, 306), 18, Style.INK, 510)
 	panel.size.y = details.get_line_count() * (details.get_line_height() + 3) + 34
 	if over:
-		screen.add_child(FrameView.create({"title": gears[result.winner].title, "frame": ""}, Rect2(780, 200, 300, 490)))
+		screen.add_child(FrameView.create({"title": gears[result.winner].title, "frame": ""}, Rect2(790, 200, 300, 400)))
 		if xp_gain > 0:
 			_show_xp(panel.position.y + panel.size.y + 14)
 		_button("Rejouer", Rect2(70, 616, 250, 64), start_match.bind(timed), true)

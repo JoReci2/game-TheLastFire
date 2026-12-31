@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="-4 -4 108 108">
+<mask id="meduse" maskUnits="userSpaceOnUse" x="-4" y="-4" width="108" height="108">
+<g fill="#ffffff" stroke-linecap="round" stroke-linejoin="round">
+<path d="M50 40C70 40 72 56 68 70C64 84 57 92 50 92C43 92 36 84 32 70C28 56 30 40 50 40Z"/>
+<g transform="rotate(-84 50 60)">
+<path d="M50 38C38 31 62 25 50 16" fill="none" stroke="#ffffff" stroke-width="7"/>
+<circle cx="50" cy="13" r="6.5"/>
+</g>
+<g transform="rotate(-42 50 60)">
+<path d="M50 38C38 31 62 25 50 16" fill="none" stroke="#ffffff" stroke-width="7"/>
+<circle cx="50" cy="13" r="6.5"/>
+</g>
+<g transform="rotate(0 50 60)">
+<path d="M50 38C38 31 62 25 50 16" fill="none" stroke="#ffffff" stroke-width="7"/>
+<circle cx="50" cy="13" r="6.5"/>
+</g>
+<g transform="rotate(42 50 60)">
+<path d="M50 38C38 31 62 25 50 16" fill="none" stroke="#ffffff" stroke-width="7"/>
+<circle cx="50" cy="13" r="6.5"/>
+</g>
+<g transform="rotate(84 50 60)">
+<path d="M50 38C38 31 62 25 50 16" fill="none" stroke="#ffffff" stroke-width="7"/>
+<circle cx="50" cy="13" r="6.5"/>
+</g>
+</g>
+<g fill="#000000" stroke-linecap="round" stroke-linejoin="round">
+<path d="M36 62L47 67Q40 72 36 62ZM64 62L53 67Q60 72 64 62Z"/>
+</g>
+</mask>
+<rect x="-4" y="-4" width="108" height="108" fill="#ffffff" mask="url(#meduse)"/>
+</svg>

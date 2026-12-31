@@ -81,6 +81,20 @@ func answer_choice() -> void:
 
 func run() -> void:
 	await wait(10)
+	await shot("0_creation")
+	var start: Button = find(Button, func(b: Button) -> bool: return b.text == "Commencer")[0]
+	if not start.disabled:
+		printerr("Il faut choisir un logo avant de commencer")
+		quit(1)
+		return
+	for id: String in ["arthur", "loki"]:  # le dernier choix compte
+		await click(find(LookButton, func(b: LookButton) -> bool: return b.id == id)[0])
+	await shot("0_creation_choix")
+	await press("Commencer")
+	if Progress.new("user://test_ui.json").look != "loki":
+		printerr("Logo de départ non conservé")
+		quit(1)
+		return
 	var entries := find(Button, func(_b: Button) -> bool: return true).map(func(b: Button) -> String: return b.text)
 	if entries != ["Jouer", "Teams", "Paramètres", "Règles", "Quitter"]:
 		printerr("Menu principal incorrect : ", entries)
@@ -100,7 +114,6 @@ func run() -> void:
 		return
 	await shot("1_jouer")
 	await press("Changer d'apparence")
-	await shot("1_apparence_camp")
 	var faces := find(LookButton, func(_b: LookButton) -> bool: return true)
 	if faces.size() != 40:
 		printerr("Il manque des apparences : ", faces.size())
@@ -124,24 +137,24 @@ func run() -> void:
 	for id: String in ["stratege", "ruban", "lune"]:
 		await click(find(RewardButton, func(b: RewardButton) -> bool: return b.id == id)[0])
 	await shot("1_recompenses")
-	if Progress.new("user://test_ui.json").gear != {"title": "stratege", "frame": "ruban", "back": "lune"}:
+	if Progress.new("user://test_ui.json").gear != {"title": "stratege", "frame": "ruban", "back": "lune", "color": ""}:
 		printerr("Récompenses non conservées : ", main.progress.gear)
 		quit(1)
 		return
-	await press("Tenues")
-	if find(RewardButton, func(b: RewardButton) -> bool: return not b.disabled).size() != 2:
-		printerr("Au niveau 8, seules les deux tenues du niveau 5 sont possibles")
+	await press("Couleurs")
+	if find(RewardButton, func(b: RewardButton) -> bool: return not b.disabled).size() != 3:
+		printerr("Au niveau 8, seules la couleur du camp et les deux du niveau 5 sont possibles")
 		quit(1)
 		return
-	for expected: String in ["loki_givre", "loki", "loki_givre"]:  # un second clic retire la tenue
-		await click(find(RewardButton, func(b: RewardButton) -> bool: return b.id == "loki_givre")[0])
-		if Progress.new("user://test_ui.json").look != expected:
-			printerr("Tenue incorrecte : ", main.progress.look)
+	for expected: String in ["givre", "", "braise"]:
+		await click(find(RewardButton, func(b: RewardButton) -> bool: return b.id == expected)[0])
+		if Progress.new("user://test_ui.json").gear.color != expected:
+			printerr("Couleur incorrecte : ", main.progress.gear)
 			quit(1)
 			return
-	await shot("1_tenues")
+	await shot("1_couleurs")
 	await press("Retour")
-	await shot("1_jouer_tenue")
+	await shot("1_jouer_couleur")
 	await press("Retour")
 	await press("Règles")
 	await shot("2_regles")
@@ -192,7 +205,7 @@ func run() -> void:
 			printerr("Les deux joueurs ont le même deck")
 			quit(1)
 			return
-		if main.looks[0] != "loki_givre" or Rewards.hero_of(main.looks[1]) == "loki" or CardDB.deck_of(Rewards.hero_of(main.looks[1])) != main.game.players[1].deck_id:
+		if main.looks[0] != "meduse" or main.looks[1] == "meduse" or CardDB.deck_of(main.looks[1]) != main.game.players[1].deck_id:
 			printerr("Apparences incorrectes : ", main.looks)
 			quit(1)
 			return

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="-4 -4 108 108">
+<mask id="reine" maskUnits="userSpaceOnUse" x="-4" y="-4" width="108" height="108">
+<g fill="#ffffff" stroke-linecap="round" stroke-linejoin="round">
+<path d="M50 92C14 68 4 52 8 34C14 12 40 10 50 30C60 10 86 12 92 34C96 52 86 68 50 92Z"/>
+</g>
+<g fill="#000000" stroke-linecap="round" stroke-linejoin="round">
+<path d="M32 62L28 38L40 47L50 34L60 47L72 38L68 62Z"/>
+</g>
+</mask>
+<rect x="-4" y="-4" width="108" height="108" fill="#ffffff" mask="url(#reine)"/>
+</svg>

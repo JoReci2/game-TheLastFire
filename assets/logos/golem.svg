@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="-4 -4 108 108">
+<mask id="golem" maskUnits="userSpaceOnUse" x="-4" y="-4" width="108" height="108">
+<g fill="#ffffff" stroke-linecap="round" stroke-linejoin="round">
+<rect x="16" y="24" width="68" height="40" rx="12"/>
+<rect x="26" y="72" width="48" height="16" rx="4"/>
+</g>
+<g fill="#000000" stroke-linecap="round" stroke-linejoin="round">
+<rect x="31" y="18" width="5" height="24" rx="0"/>
+<rect x="47.5" y="18" width="5" height="24" rx="0"/>
+<rect x="64" y="18" width="5" height="24" rx="0"/>
+<rect x="16" y="42" width="48" height="5" rx="0"/>
+</g>
+</mask>
+<rect x="-4" y="-4" width="108" height="108" fill="#ffffff" mask="url(#golem)"/>
+</svg>

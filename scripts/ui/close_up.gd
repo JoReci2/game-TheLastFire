@@ -1,6 +1,6 @@
 class_name CloseUp
 extends Control
-## Bande en biais avec le visage du personnage, son attaque et des lignes de vitesse.
+## Bande en biais avec le logo du héros, son attaque et des lignes de vitesse.
 
 var deck := CardDB.ALLIANCE
 var texture: Texture2D
@@ -21,8 +21,8 @@ func play(title: String, japanese: String, seconds: float) -> void:
 	_face.texture = texture
 	_face.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_face.size = Vector2(940, 1253)
-	_face.position = Vector2(860, -210)
+	_face.size = Vector2(290, 290)
+	_face.position = Vector2(1240, 168)
 	clip.add_child(_face)
 	var words := Control.new()
 	words.position = Vector2(-760, 262)
@@ -34,9 +34,9 @@ func play(title: String, japanese: String, seconds: float) -> void:
 	words.add_child(bottom)
 	var t := create_tween()
 	t.tween_property(self, "progress", 1.0, seconds)
-	t.parallel().tween_property(_face, "position:x", 440.0, seconds * 0.22).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUART)
+	t.parallel().tween_property(_face, "position:x", 880.0, seconds * 0.22).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUART)
 	t.parallel().tween_property(words, "position:x", 70.0, seconds * 0.22).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUART)
-	t.parallel().tween_property(_face, "position:x", 400.0, seconds * 0.78).set_delay(seconds * 0.22)
+	t.parallel().tween_property(_face, "position:x", 850.0, seconds * 0.78).set_delay(seconds * 0.22)
 	t.parallel().tween_property(words, "position:x", 96.0, seconds * 0.78).set_delay(seconds * 0.22)
 	t.tween_callback(queue_free)
 

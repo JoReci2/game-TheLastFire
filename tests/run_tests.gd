@@ -226,14 +226,17 @@ func test_progress() -> void:
 	check(again.xp, 140, "niveau 2 pour les récompenses")
 	again.set_gear("title", "porte_flamme")
 	again.set_gear("frame", "brasier")
-	check(Progress.new(path).gear, {"title": "porte_flamme", "frame": "", "back": ""}, "seule une récompense obtenue se porte")
-	again.set_look("loki_givre")
-	check(again.look, "loki", "une tenue pas encore obtenue rend son héros")
+	check(Progress.new(path).gear, {"title": "porte_flamme", "frame": "", "back": "", "color": ""}, "seule une récompense obtenue se porte")
+	again.set_gear("color", "givre")
+	check(again.gear.color, "", "une couleur pas encore obtenue est refusée")
 	again.xp = 700
-	again.set_look("loki_givre")
-	check(Progress.new(path).look, "loki_givre", "tenue conservée")
+	again.set_gear("color", "givre")
+	check(Progress.new(path).gear.color, "givre", "couleur conservée")
+	for old: Array in [["loki_givre", "loki"], ["chat_botte", "chat_botte"], ["baba_yaga", "baba_yaga"]]:
+		FileAccess.open(path, FileAccess.WRITE).store_string('{"xp": 700, "look": "%s"}' % old[0])
+		check(Progress.new(path).look, old[1], "une ancienne tenue rend son héros")
 	FileAccess.open(path, FileAccess.WRITE).store_string('{"xp": 50, "gear": {"title": "porte_flamme", "frame": 3}}')
-	check(Progress.new(path).gear, {"title": "", "frame": "", "back": ""}, "récompense non méritée ou abîmée ignorée")
+	check(Progress.new(path).gear, {"title": "", "frame": "", "back": "", "color": ""}, "récompense non méritée ou abîmée ignorée")
 	FileAccess.open(path, FileAccess.WRITE).store_string('{"version": 2, "level": 1, "unlocked": ["archer"], "active": ["archer"], "pending": 1, "played": 4, "won": 3}')
 	p = Progress.new(path)
 	check([p.music, p.effects, p.muted], [6, 8, false], "ancien fichier sans volumes")
@@ -254,13 +257,11 @@ func test_rewards() -> void:
 	check(Rewards.LIST.map(func(r: Dictionary) -> int: return r.level), range(2, 21), "une récompense à chaque niveau de 2 à 20")
 	check(Rewards.between(1, 3).size(), 2, "récompenses de deux niveaux")
 	check([Rewards.next(1)[0].id, Rewards.next(20).size()], ["porte_flamme", 0], "prochaine récompense")
-	check(Rewards.describe(Rewards.next(4)), "Titre « Stratège » et 2 tenues", "palier avec deux tenues")
-	for level: int in [5, 10, 15, 20]:
-		var sides := Rewards.OUTFITS.filter(func(r: Dictionary) -> bool: return r.level == level).map(func(r: Dictionary) -> String: return CardDB.deck_of(r.hero))
-		sides.sort()
-		check(sides, [CardDB.ALLIANCE, CardDB.SHADOW], "une tenue par camp au niveau %d" % level)
-	for outfit in Rewards.OUTFITS:
-		check(ResourceLoader.exists("res://assets/personnages/%s.webp" % outfit.id), true, "dessin de " + outfit.name)
+	check(Rewards.describe(Rewards.next(4)), "Titre « Stratège » et 2 couleurs", "palier avec deux couleurs")
+	check(Rewards.COLORS.map(func(r: Dictionary) -> int: return r.level), [5, 5, 10, 10, 15, 15, 20, 20], "deux couleurs tous les 5 niveaux")
+	check(Rewards.COLORS.map(func(r: Dictionary) -> String: return r.id), RewardArt.LOGO_COLORS.keys(), "teinte de chaque couleur")
+	for id: String in CardDB.CARDS:
+		check(ResourceLoader.exists("res://assets/logos/%s.svg" % id), true, "logo de " + id)
 	check(Rewards.random_gear(1).keys(), Rewards.KINDS.keys(), "l'ordinateur porte les mêmes récompenses")
 
 

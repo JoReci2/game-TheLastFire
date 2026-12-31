@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="-4 -4 108 108">
+<mask id="anubis" maskUnits="userSpaceOnUse" x="-4" y="-4" width="108" height="108">
+<g fill="#ffffff" stroke-linecap="round" stroke-linejoin="round">
+<path d="M30 42L28 4L44 26L54 4L60 36C70 44 84 52 94 60L88 70H58L64 94H18C16 74 20 56 30 42Z"/>
+</g>
+<g fill="#000000" stroke-linecap="round" stroke-linejoin="round">
+<path d="M46 46L62 50L52 55Z"/>
+<path d="M18 76L62 74V80L18 82Z"/>
+</g>
+</mask>
+<rect x="-4" y="-4" width="108" height="108" fill="#ffffff" mask="url(#anubis)"/>
+</svg>
