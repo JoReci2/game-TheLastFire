@@ -208,14 +208,20 @@ func test_progress() -> void:
 	check(again.timed, true, "chrono de départ")
 	again.set_timed(false)
 	check(Progress.new(path).timed, false, "chrono conservé")
+	check(again.look, "", "apparence de départ")
+	again.set_look("meduse")
+	check(Progress.new(path).look, "meduse", "apparence conservée")
+	again.set_look("recrue")
+	check(Progress.new(path).look, "", "seul un héros sert d'apparence")
 	FileAccess.open(path, FileAccess.WRITE).store_string('{"version": 2, "level": 1, "unlocked": ["archer"], "active": ["archer"], "pending": 1, "played": 4, "won": 3}')
 	p = Progress.new(path)
 	check([p.music, p.effects, p.muted], [6, 8, false], "ancien fichier sans volumes")
 	check(p.timed, true, "ancien fichier sans chrono")
 	check([p.level, p.played, p.won], [AiPlayer.Level.NORMAL, 4, 3], "sauvegarde 0.4 reprise")
-	for bad: String in ["{oups", "[]", '{"level": "x", "won": []}']:
+	for bad: String in ["{oups", "[]", '{"level": "x", "won": [], "look": 3}', '{"look": "inconnu"}']:
 		FileAccess.open(path, FileAccess.WRITE).store_string(bad)
 		check(Progress.new(path).level, AiPlayer.Level.EASY, "fichier abîmé toléré")
+		check(Progress.new(path).look, "", "apparence inconnue ignorée")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
 
