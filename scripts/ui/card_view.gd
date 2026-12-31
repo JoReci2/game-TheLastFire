@@ -7,8 +7,10 @@ signal clicked
 
 const FULL := Vector2(148, 204)
 const SMALL := Vector2(118, 76)
+const LABEL := 21.0      ## hauteur de l'étiquette « Bonus » ou « Malus adverse »
 const UP := Color("2fc46a")
 const DOWN := Color("5a3fd0")
+const LABELS := {"buff": "Bonus", "debuff": "Malus adverse"}  ## pour son camp, ou contre l'adversaire
 ## Noms courts, pour les cartes en jeu.
 const SHORT := {"cavalier": "Cavalier", "invisible": "Invisible", "quichotte": "Quichotte", "silver": "Silver", "nemo": "Nemo",
 	"holmes": "Holmes", "sorciere": "Sorcière", "reine": "Reine", "chapelier": "Chapelier", "fantome": "Fantôme", "robin": "Robin",
@@ -74,9 +76,7 @@ static func describe(card_id: String, name := "") -> String:
 	var text: String = name if name != "" else card.name
 	if card.family != "":
 		text += " (%s)" % CardDB.FAMILIES[card.family]
-	for line: String in [card.buff, card.debuff]:
-		text += "\n" + line if line != "" else ""
-	return text
+	return text + ("\n%s : %s" % [LABELS[card.kind], card.text] if card.kind != "" else "")
 
 
 func _ready() -> void:
@@ -127,7 +127,7 @@ func _draw_card() -> void:
 		_draw_back(Rect2(Vector2.ZERO, FULL))
 		draw_set_transform(Vector2.ZERO)
 		return
-	var texts := {} if brief else fit_effects(card, FULL.x - 28, 112, 14, 11)
+	var texts := {} if brief else fit_effect(card, FULL.x - 16, 112, 16, 12)
 	var top: float = FULL.y if brief else FULL.y - 28 - texts.height
 	_draw_art(Rect2(0, 0, FULL.x, top), shade)
 	var tag := Color(Style.ROSE if dark else Style.PAPER) * shade
@@ -149,7 +149,7 @@ func _draw_card() -> void:
 	else:
 		draw_rect(Rect2(0, top, FULL.x, FULL.y - top), Style.NIGHT if dark else Style.PAPER)
 		draw_string(Style.TITLE, Vector2(8, top + 19), title, HORIZONTAL_ALIGNMENT_LEFT, -1, Style.fit(Style.TITLE, title, 19, 132), Style.PAPER if dark else Style.INK)
-		draw_effects(self, texts, Vector2(8, top + 25), dark)
+		draw_effect(self, texts, Vector2(8, top + 25), dark)
 	if stamped:
 		draw_set_transform(FULL * zoom / 2, deg_to_rad(-14), Vector2.ONE * zoom * stamp_scale)
 		draw_rect(Rect2(-86, -23, 172, 46), Style.SUN)
@@ -194,7 +194,7 @@ func _draw_wide() -> void:
 	var name_size := Style.fit(Style.TITLE, title, 22 if big else 17, room)
 	var under := 32.0 if big else 23.0
 	draw_string(Style.TITLE, Vector2(left, under - 8 if big else 17.0), title, HORIZONTAL_ALIGNMENT_LEFT, -1, name_size, Style.PAPER if dark else Style.INK)
-	draw_effects(self, fit_effects(card, room - 13, size.y - under - 4, 17 if big else 15, 11), Vector2(left, under), dark)
+	draw_effect(self, fit_effect(card, room, size.y - under - 4, 20 if big else 16, 12), Vector2(left, under), dark)
 	if stamped:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(Style.INK, 0.45))
 		draw_set_transform(size / 2, deg_to_rad(-9), Vector2.ONE * stamp_scale)
@@ -203,13 +203,13 @@ func _draw_wide() -> void:
 		draw_set_transform(Vector2.ZERO)
 
 
-## Le bonus et le malus, à la plus grande taille qui tient dans la zone : {"size", "height", "parts"}.
-static func fit_effects(card: Dictionary, width: float, height: float, largest: int, smallest: int) -> Dictionary:
+## L'effet, à la plus grande taille qui tient dans la zone : {"size", "height", "lines", "kind"}.
+static func fit_effect(card: Dictionary, width: float, height: float, largest: int, smallest: int) -> Dictionary:
 	var fitted := {}
 	for font_size in range(largest, smallest - 1, -1):
-		var parts := [_wrap(card.buff, font_size, width), _wrap(card.debuff, font_size, width)]
-		var count: int = parts[0].size() + parts[1].size()
-		fitted = {"size": font_size, "height": count * _leading(font_size) + (4.0 if count > 0 else 0.0), "parts": parts}
+		var lines := _wrap(card.text, font_size, width)
+		fitted = {"size": font_size, "height": (LABEL + lines.size() * _leading(font_size) + 4) if card.kind != "" else 0.0,
+			"lines": lines, "kind": card.kind}
 		if fitted.height <= height:
 			break
 	return fitted
@@ -219,20 +219,25 @@ static func _leading(font_size: int) -> float:
 	return roundf(font_size * 1.18)
 
 
-## Bonus en vert avec une flèche vers le haut, malus en rose avec une flèche vers le bas.
-static func draw_effects(on: CanvasItem, texts: Dictionary, at: Vector2, dark: bool) -> void:
-	var colors := [Color("9dffbe"), Color("ffb3c8")] if dark else [Color("0b6b39"), Color("a80f43")]
-	var step := _leading(texts.size)
-	var y := at.y
-	for i in 2:
-		var way := 1.0 if i == 0 else -1.0
-		if not texts.parts[i].is_empty():
-			var c := Vector2(at.x + 4, y + step * 0.55)
-			on.draw_colored_polygon([c + Vector2(-4.5, 3.5 * way), c + Vector2(4.5, 3.5 * way), c + Vector2(0, -4.5 * way)], colors[i])
-		for line: String in texts.parts[i]:
-			y += step
-			on.draw_string(Style.BODY, Vector2(at.x + 13, y - step * 0.2), line, HORIZONTAL_ALIGNMENT_LEFT, -1, texts.size, colors[i])
-		y += 4
+## Étiquette verte pour un bonus, rose pour un malus infligé à l'adversaire, puis le texte.
+static func draw_effect(on: CanvasItem, effect: Dictionary, at: Vector2, dark: bool) -> void:
+	if effect.kind == "":
+		return
+	var buff: bool = effect.kind == "buff"
+	var color := (Color("9dffbe") if dark else Color("0b6b39")) if buff else (Color("ffb3c8") if dark else Color("a80f43"))
+	var label: String = LABELS[effect.kind]
+	var width := Style.BODY.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 24
+	on.draw_style_box(Style.box(color, false, 4), Rect2(at.x, at.y + 2, width, 17))
+	var way := 1.0 if buff else -1.0
+	var ink := Style.NIGHT if dark else Style.PAPER
+	var c := Vector2(at.x + 9, at.y + 10.5)
+	on.draw_colored_polygon([c + Vector2(-4.5, 3.5 * way), c + Vector2(4.5, 3.5 * way), c + Vector2(0, -4.5 * way)], ink)
+	on.draw_string(Style.BODY, Vector2(at.x + 17, at.y + 15), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ink)
+	var step := _leading(effect.size)
+	var y := at.y + LABEL
+	for line: String in effect.lines:
+		y += step
+		on.draw_string(Style.BODY, Vector2(at.x, y - step * 0.2), line, HORIZONTAL_ALIGNMENT_LEFT, -1, effect.size, Style.PAPER if dark else Style.INK)
 
 
 ## Découpe le texte en lignes, pour garder un interligne serré. Un nombre reste avec le mot qui le précède.

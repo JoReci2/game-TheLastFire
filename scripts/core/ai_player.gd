@@ -95,10 +95,8 @@ func _lead(state: MatchState) -> float:
 		for unit: Dictionary in state.boards[side]:
 			if state.mulan_waits(unit):
 				sum += 4
-			if side != me and (unit.has("hidden") or unit.has("secret")):
+			if side != me and unit.has("hidden"):
 				sum += HIDDEN_GUESS
-			elif side == me and unit.has("secret"):
-				sum += HIDDEN_GUESS - state.power_of(side, unit)
 		total += sum if side == me else -sum
 	return total
 
@@ -123,8 +121,6 @@ func _best_move(state: MatchState, index: int) -> Dictionary:
 	var choices := state.options(me, index)
 	if choices.is_empty():
 		choices = [null]
-	elif id == "pinocchio":  # le secret se tire au sort : autant ne pas être prévisible
-		choices = [_secret_number()]
 	var before := _lead(state)
 	var base := _prospects(state) - CardDB.force(card) * 0.7
 	var best := {}
@@ -143,24 +139,14 @@ func _best_move(state: MatchState, index: int) -> Dictionary:
 
 ## Les lignes à essayer : la moins remplie, ou les deux quand l'effet de la carte en dépend.
 func _rows(state: MatchState, card: Dictionary) -> Array[int]:
-	if card.id == "sorciere" or card.id == "fantome" or (card.id == "jekyll" and card.has("kept")):
+	if card.id == "sorciere":
 		return [MatchState.FRONT, MatchState.BACK]
 	var count := [0, 0]
 	for unit: Dictionary in state.boards[me]:
-		count[unit.row] += 2 if unit.id == "fantome" else 1
+		count[unit.row] += 1
 	if count[0] == count[1]:
 		return [rng.randi_range(0, 1)]
 	return [MatchState.FRONT if count[0] < count[1] else MatchState.BACK]
-
-
-## Les grands nombres rapportent plus mais se devinent mieux : 5 à 8, avec un peu plus de petits.
-func _secret_number() -> int:
-	return [5, 5, 6, 6, 6, 7, 7, 8, 8][rng.randi_range(0, 8)]
-
-
-## La Force que l'ordinateur accuse Pinocchio d'avoir choisie.
-func choose_guess(_state: MatchState) -> int:
-	return [5, 6, 6, 7, 7, 7, 8, 8, 8, 8][rng.randi_range(0, 9)]
 
 
 ## Renvoie {"pass": true} ou {"index": int, "row": int, "choice": Variant}.
@@ -236,10 +222,7 @@ func _wants_to_wait(card: Dictionary) -> bool:
 ## Intérêt à partir duquel un effet mérite d'être joué maintenant.
 func _worthwhile(card: Dictionary) -> float:
 	match card.id:
-		"dracula", "cthulhu", "sorciere": return CardDB.force(card) + 2.0
-		"cavalier", "chapelier", "loki": return CardDB.force(card) + 3.0
-		"reine", "carmilla", "milady", "cyrano", "chat_botte", "meduse", "monte_cristo", "van_helsing": return CardDB.force(card) + 1.0
-		"robin": return CardDB.force(card) + 5.0
-		"quichotte": return 6.0
-		"dartagnan": return 6.0
+		"cthulhu", "sorciere", "cavalier", "cyrano", "chat_botte", "robin": return CardDB.force(card) + 2.0
+		"dracula", "chapelier", "loki", "carmilla", "reine", "van_helsing", "milady", "morgane": return CardDB.force(card) + 1.0
+		"quichotte", "dartagnan": return 6.0
 	return 0.5

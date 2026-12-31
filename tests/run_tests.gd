@@ -80,13 +80,13 @@ func test_purchase() -> void:
 	var m := MatchState.new(3)
 	m.ban(0, [])
 	m.ban(1, [])
-	m.players[0].embers = 5
+	m.players[0].embers = 7
 	m.players[0].offer.assign(["golem", "lupin", "hercule"])
 	check(m.buy(0, [0, 2]), false, "achat trop cher refusé")
 	check(m.buy(0, [0, 0]), false, "même carte deux fois refusée")
 	check(m.buy(0, [7]), false, "position inconnue refusée")
 	check(m.buy(0, [0, 1]), true, "achat valide")
-	check(m.players[0].embers, 5 - CardDB.cost("golem") - CardDB.cost("lupin"), "braises débitées")
+	check(m.players[0].embers, 7 - CardDB.cost("golem") - CardDB.cost("lupin"), "braises débitées")
 	check(m.players[0].hand.map(func(c: Dictionary) -> String: return c.id), ["golem", "lupin", "recrue", "recrue", "recrue", "recrue"], "main complétée")
 	check(m.buy(0, []), false, "un seul achat par manche")
 	check(m.phase, MatchState.Phase.BUY, "on attend l'autre joueur")
@@ -215,181 +215,178 @@ func test_progress() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
 
-# --- Horreur -----------------------------------------------------------------------
+# --- Effets ------------------------------------------------------------------------
+
+func test_effects_never_hurt_their_owner() -> void:
+	for id: String in CardDB.CARDS:
+		var card := CardDB.get_card(id)
+		check(card.has("debuff") or card.has("buff"), false, "%s : un seul effet" % id)
+		if CardDB.is_hero(id):
+			check([card.kind in ["buff", "debuff"], card.text != ""], [true, true], "%s : effet décrit" % id)
+	# Pour chaque héros : un debuff ne change rien dans son camp, un buff ne change rien en face.
+	for id: String in CardDB.CARDS:
+		if not CardDB.is_hero(id):
+			continue
+		var side := 0 if CardDB.deck_of(id) == CardDB.ALLIANCE else 1
+		for s in 6:
+			var m := combat(["recrue", "recrue", "recrue"], ["recrue", "recrue", "recrue"])
+			m.rng.seed = s
+			m.players[side].hand.push_front({"id": id})
+			for other: String in ["recrue", "silver", "arthur"]:
+				put(m, 0, other)
+				put(m, 1, other)
+			m.players[side].discard.assign(["robin"])
+			m.turn = side
+			var before := forces(m, side)
+			var hands := [m.players[side].hand.size() - 1, m.players[1 - side].hand.size()]
+			var list := m.options(side, 0)
+			m.play(side, 0, 0, null if list.is_empty() else list[s % list.size()])
+			var after := forces(m, side)
+			var kind: String = CardDB.get_card(id).kind
+			if kind == "buff":
+				check([after[1], m.players[1 - side].hand.size()], [before[1], hands[1]], "%s ne touche pas l'adversaire" % id)
+			else:
+				check(after[1].size() <= before[1].size() and m.players[1 - side].hand.size() <= hands[1], true, "%s gêne l'adversaire" % id)
+				check([after[0].slice(0, 3), after[0].size(), m.players[side].hand.size()], [before[0], 4, hands[0]], "%s n'aide pas son camp" % id)
+			for i in 3:
+				check(after[0][i] >= before[0][i], true, "%s ne pénalise pas son camp" % id)
+			check(after[0][3] >= CardDB.get_card(id).power and m.players[side].hand.size() >= hands[0], true, "%s ne se pénalise pas" % id)
+
 
 func test_horror() -> void:
-	check(forces(duel(1, "dracula", [], ["golem", "arthur"], 1), 1), [[7], [8, 3]], "Dracula vole 2")
-	var m := combat(["recrue"], ["dracula", "recrue"])
-	m.turn = 1
-	m.play(1, 0, 0)
-	check(m.score(1), 2, "Dracula joué en premier")
+	check(forces(duel(1, "dracula", [], ["golem", "arthur"], 1), 1), [[5], [9, 2]], "Dracula")
 	check(forces(duel(0, "van_helsing", [], ["dracula"]), 0)[0], [8], "Van Helsing face à l'Horreur")
-	check(forces(duel(0, "van_helsing", [], ["loki"]), 0)[0], [3], "Van Helsing sans Horreur")
-	m = duel(1, "creature", [], [])
-	check(m.score(1), 4, "la Créature sans défausse")
+	check(forces(duel(0, "van_helsing", [], ["loki"]), 0)[0], [4], "Van Helsing sans Horreur")
+	var m := duel(1, "creature", [], [])
+	check(m.score(1), 3, "la Créature sans défausse")
 	m.players[1].discard.assign(["loki", "reine", "silver", "milady", "dorian"])
-	check(m.score(1), 8, "la Créature plafonne à +4")
+	check(m.score(1), 7, "la Créature plafonne à +4")
 	check(forces(duel(1, "jekyll", ["loki"], []), 1)[0], [4, 3], "Jekyll")
-	check(forces(duel(1, "jekyll", ["loki"], [], -1, {"kept": true}), 1)[0], [2, 9], "Hyde blesse sa ligne")
-	check(forces(duel(1, "jekyll", ["loki"], [], -1, {"kept": true}, 1), 1)[0], [4, 9], "Hyde épargne l'autre ligne")
+	check(forces(duel(1, "jekyll", ["loki"], [], -1, {"kept": true}), 1)[0], [4, 9], "Hyde")
 	check(forces(duel(1, "carmilla", [], ["hercule", "recrue"], 0), 1)[0], [6], "Carmilla copie Hercule")
-	check(forces(duel(1, "carmilla", ["loki"], ["quichotte"], 1), 1)[0], [4, 2], "Carmilla copie un malus")
-	check(forces(duel(1, "fantome", ["loki"], []), 1)[0], [4, 5], "le Fantôme")
-	check(forces(duel(1, "fantome", ["loki", "loki"], []), 1)[0], [4, 4, 3], "le Fantôme en foule")
+	check(forces(duel(1, "carmilla", ["loki"], ["cyrano"], 1), 1)[0], [8, 4], "Carmilla copie Cyrano")
+	check(forces(duel(1, "carmilla", [], ["holmes"]), 1)[0], [4], "Carmilla ne copie pas un malus")
 	m = duel(1, "fantome", [], [])
 	m.players[0].hand[0].id = "wukong"
-	check([m.play(0, 0, 0), m.boards[0].size()], [true, 1], "effet bloqué par le Fantôme")
-	m = combat(["recrue"], ["cthulhu", {"id": "cthulhu", "kept": true}])
-	m.turn = 1
-	check([m.can_play(1, 0), m.can_play(1, 1)], [false, true], "Cthulhu doit avoir été gardé")
-	check(forces(duel(1, "cthulhu", [], ["golem", "robin", "recrue"], -1, {"kept": true}), 1), [[10], [8, 3, 1]], "Cthulhu")
-	check(forces(duel(1, "dorian", ["loki", "silver"], []), 1)[0], [4, 5, 6], "Dorian Gray")
+	check([m.play(0, 0, 0), m.boards[0].size()], [true, 1], "effet annulé par le Fantôme")
+	check(forces(duel(1, "cthulhu", [], ["golem", "robin", "recrue"]), 1), [[10], [8, 3, 1]], "Cthulhu")
+	m = duel(1, "dorian", ["loki"], [])
+	m._change(1, m.boards[1][1], -3)
+	check(forces(m, 1)[0], [4, 6], "Dorian Gray")
 	check(forces(duel(1, "cavalier", [], ["golem", "robin", "lupin"]), 1)[1], [8, 1, 3], "le Cavalier évite le Golem")
-
-
-func test_invisible() -> void:
-	var m := duel(1, "invisible", ["loki"], ["van_helsing"])
-	check([m.score(1), m.score(1, 0)], [8, 4], "l'Homme invisible est caché à l'adversaire")
-	check(m.score(0), 3, "Van Helsing ne le voit pas")
+	m = duel(1, "invisible", ["loki"], ["van_helsing"])
+	check([m.score(1), m.score(1, 0), m.score(0)], [8, 4, 4], "l'Homme invisible est caché à l'adversaire")
 	m.pass_round(0)
 	m.pass_round(1)
 	check(m.last_result.scores, [8, 8], "il est révélé à la fin")
 
 
-# --- Aventure ------------------------------------------------------------------------
-
 func test_adventure() -> void:
 	var m := duel(0, "quasimodo", ["robin"], [], 0)
-	m.players[1].hand.assign([{"id": "dracula"}, {"id": "recrue"}])
-	m.play(1, 0, 0, m.boards[0][0].uid)
-	check(forces(m, 0), [[4, 3], [7]], "Quasimodo subit à sa place")
-	m = duel(0, "nemo", [], [], -1, {"kept": true})
+	m.players[1].hand.assign([{"id": "dracula"}, {"id": "cavalier"}, {"id": "recrue"}])
+	check(m.options(1, 0), [m.boards[0][1].uid], "la carte protégée ne se vise pas")
+	m.play(1, 1, 0)
+	check(forces(m, 0)[0], [4, 2], "Quasimodo protège")
+	m._eliminate(0, m.boards[0][1], 1)
+	check(m.is_guarded(m.boards[0][0]), false, "plus de protection sans lui")
+	m = duel(0, "nemo", [], [])
 	m.players[1].hand.assign([{"id": "cavalier"}, {"id": "cavalier"}, {"id": "recrue"}])
 	m.play(1, 0, 0)
 	check(m.score(0), 5, "Nemo intouchable un tour")
 	m.play(0, 0, 0)
 	m.play(1, 0, 0)
 	check(m.score(0), 2 + 2, "Nemo touché ensuite")
-	check(forces(duel(0, "dartagnan", ["lupin", "nemo", "robin"], []), 0)[0][-1], 7, "d'Artagnan entouré")
-	check(m.score(0, 1), 4, "rien de caché ici")
-	check(forces(duel(0, "dartagnan", ["robin"], []), 0)[0][-1], 2, "d'Artagnan seul")
-	check(forces(duel(1, "milady", [], ["dartagnan", "lupin"], 0), 1), [[1], [3, 3]], "Milady et d'Artagnan")
+	check(forces(duel(0, "dartagnan", ["lupin", "nemo", "cyrano"], []), 0)[0][-1], 9, "d'Artagnan entouré")
+	check(forces(duel(0, "dartagnan", ["robin"], []), 0)[0][-1], 3, "d'Artagnan seul")
+	check(forces(duel(1, "milady", [], ["dartagnan", "nemo"], 0), 1), [[4], [3, 5]], "Milady et d'Artagnan")
 	check(forces(duel(1, "milady", [], ["golem"]), 1)[0], [4], "Milady sans cible")
-	m = duel(0, "monte_cristo", [], [])
-	check(m.score(0), 3, "Monte-Cristo à la manche 1")
-	for case: Array in [[1, 7], [0, 2]]:
+	for case: Array in [[1, 7], [0, 3]]:
 		m = combat(["monte_cristo", "recrue"], ["recrue"])
 		m.last_result = {"winner": case[0]}
 		m.play(0, 0, 0)
-		check(m.score(0), case[1], "Monte-Cristo ensuite")
-	m = combat(["lupin", "recrue", "robin"], ["loki"])
-	check(m.options(0, 0), [1, 2], "Lupin donne une autre carte")
-	m.play(0, 0, 0, 1)
-	check([m.players[0].hand.map(func(c: Dictionary) -> String: return c.id), m.players[1].hand[0].id], [["robin", "loki"], "recrue"], "Lupin échange")
-	m = combat(["holmes", "recrue", "robin"], ["loki", "reine", "silver"])
+		check(m.score(0), case[1], "Monte-Cristo")
+	m = combat(["lupin", "robin"], ["loki", "loki"])
+	m.play(0, 0, 0)
+	check([m.players[0].hand.size(), m.players[1].hand.size(), m.players[1].discard], [1, 1, ["loki"] as Array[String]], "Lupin fait perdre une carte")
+	m = combat(["holmes", "robin"], ["loki", "reine", "silver"])
 	m.play(0, 0, 0)
 	var known := func(c: Dictionary) -> bool: return c.has("seen")
-	check([m.players[1].hand.filter(known).size(), m.players[0].hand.filter(known).size()], [2, 1], "Holmes révèle")
+	check([m.players[1].hand.filter(known).size(), m.players[0].hand.filter(known).size()], [2, 0], "Holmes révèle")
 	m = duel(1, "moriarty", [], [])
-	m.players[0].hand[0].id = "arthur"
-	m.players[0].hand.append({"id": "recrue"})
+	m.players[0].hand.assign([{"id": "arthur"}, {"id": "recrue"}])
 	m.play(0, 0, 0)
-	check(m.boards[0][0].bonus, -3, "Moriarty piège la carte suivante")
-	check(forces(duel(1, "moriarty", [], ["holmes"]), 1)[0], [2], "Moriarty et Holmes")
+	check(m.score(0), 2, "Moriarty piège la carte suivante")
 	m = duel(1, "silver", [], [])
 	check([m.players[1].hand.size(), m.score(1)], [2, 7], "Silver pioche")
 	m.play(0, 0, 0)
 	m.pass_round(1)
-	check(m.last_result.scores, [9, 0], "Silver trahit")
-	check(forces(duel(0, "cyrano", ["robin"], [], 0), 0)[0], [8, 1], "Cyrano")
-	check(forces(duel(0, "cyrano", [], []), 0)[0], [4], "Cyrano sans allié")
+	check(m.last_result.scores, [2, 7], "Silver reste fidèle")
+	check(forces(duel(0, "cyrano", ["robin"], [], 0), 0)[0], [8, 3], "Cyrano")
+	check(forces(duel(0, "cyrano", [], []), 0)[0], [3], "Cyrano sans allié")
 	check(forces(duel(0, "quichotte", [], ["hercule"]), 0)[0], [8], "Don Quichotte face à un géant")
-	check(forces(duel(0, "quichotte", [], ["loki"]), 0)[0], [1], "Don Quichotte sans géant")
+	check(forces(duel(0, "quichotte", [], ["loki"]), 0)[0], [3], "Don Quichotte sans géant")
 
-
-# --- Contes ----------------------------------------------------------------------------
 
 func test_tales() -> void:
-	var m := combat(["alice", "recrue"], ["recrue", "recrue", "recrue", "recrue"])
-	m.play(0, 0, 0, 1)
-	check([m.boards[0].size(), CardDB.force(m.players[0].hand[-1])], [0, 3], "Alice revient affaiblie")
-	m.play(1, 0, 0)
-	m.play(0, 1, 0, 1)
-	m.play(1, 0, 0)
-	check(m.options(0, 1), [], "Alice finit par rester")
-	m.play(0, 1, 0)
-	check(m.score(0), 1 + 3, "Alice et ses +3")
-	m = duel(1, "reine", [], ["robin", "lupin"], 1)
+	for case: Array in [[0, 8, 1], [1, 5, 2]]:
+		var a := combat(["alice", "recrue"], ["recrue"])
+		a.play(0, 0, 0, case[0])
+		check([a.score(0), a.players[0].hand.size()], [case[1], case[2]], "Alice")
+	var m := duel(1, "reine", [], ["robin", "lupin"], 1)
 	check([forces(m, 1), m.players[1].kills, m.players[0].discard], [[[7], [4]], 1, ["lupin"] as Array[String]], "la Reine élimine")
-	check(forces(duel(1, "reine", ["jekyll", "loki"], ["robin"]), 1), [[4, 7], [4]], "la Reine se retourne contre son camp")
-	check(forces(duel(1, "chapelier", ["loki"], ["hercule"], 1), 1), [[10, 3], [4]], "le Chapelier")
-	check(forces(duel(1, "sorciere", [], ["robin", "lupin", "recrue", "arthur"]), 1), [[5], [4, 3, 3, 4]], "la Sorcière")
+	check(forces(duel(1, "reine", ["jekyll"], ["robin"]), 1), [[3, 7], [4]], "la Reine épargne son camp")
+	check(forces(duel(1, "chapelier", ["loki"], ["hercule"], 1), 1), [[4, 3], [3]], "le Chapelier")
+	check(forces(duel(1, "sorciere", [], ["robin", "lupin", "recrue", "arthur"]), 1), [[6], [4, 3, 3, 4]], "la Sorcière")
 	check(forces(duel(1, "sorciere", [], ["robin"], -1, {}, 1), 1)[1], [4], "la Sorcière ne vise que la ligne d'en face")
-	m = duel(1, "sorciere", [], [])
-	m._change(1, m.boards[1][0], -2)
-	check(m.score(1), 3, "la Sorcière résiste à -2")
-	m._change(1, m.boards[1][0], -3)
-	check(m.boards[1], [], "la Sorcière fond à -3")
-	for case: Array in [[6, 0], [7, 6]]:
-		m = combat(["pinocchio", "recrue"], ["recrue"])
-		m.play(0, 0, 0, 6)
-		check([m.score(0, 1), m.score(0), m.play(1, 0, 0), m.pass_round(1)], [0, 6, false, false], "le secret de Pinocchio")
-		check([m.guess_force(0, 6), m.guess_force(1, case[0]), m.score(0), m.turn], [false, true, case[1], 1], "la réponse")
-	m = combat(["chat_botte", "robin", "recrue"], ["recrue"])
-	var ally := put(m, 0, "arthur")
+	m = combat(["pinocchio", "recrue", "recrue", "recrue"], ["recrue"])
+	m.play(0, 0, 0)
+	m.pass_round(1)
+	m.play(0, 0, 0)
+	m.play(0, 0, 0)
+	check(m.score(0), 5 + 4, "le nez de Pinocchio s'allonge")
+	m = combat(["chat_botte", "robin"], ["recrue"])
+	var ally := put(m, 0, "lupin")
 	m.play(0, 0, 0, ally.uid)
-	check([forces(m, 0)[0], m.players[0].hand.size()], [[8, 3], 1], "le Chat botté")
-	m = combat(["cyrano", "recrue"], ["cavalier", "recrue"])
+	check([forces(m, 0)[0], m.players[0].hand.size()], [[6, 2], 1], "le Chat botté")
+	m = combat(["cyrano", "recrue"], ["dracula", "recrue"])
 	var red := put(m, 0, "chaperon")
-	check(m.score(0), 2, "Chaperon rouge ignorée")
+	check(m.score(0), 3, "Chaperon rouge")
 	m.play(0, 0, 0, red.uid)
-	check(forces(m, 0)[0], [12, 1], "Chaperon rouge ciblée")
+	m.play(1, 0, 0, red.uid)
+	check(forces(m, 0)[0], [9, 3], "Chaperon rouge ne réagit qu'une fois")
 
-
-# --- Légendes ----------------------------------------------------------------------------
 
 func test_legends() -> void:
 	var m := duel(0, "arthur", ["robin", "golem"], [])
-	check(forces(m, 0)[0], [5, 8, 5], "Arthur, sans effet sur le Golem")
+	check(forces(m, 0)[0], [5, 9, 5], "Arthur")
 	m._eliminate(0, m.boards[0][2], 1)
-	check(forces(m, 0)[0], [3, 7], "Arthur éliminé")
+	check(forces(m, 0)[0], [4, 8], "Arthur éliminé, sans pénalité")
 	m = combat(["merlin", "robin", "recrue", "arthur"], ["recrue", "recrue"])
 	m.play(0, 0, 0)
 	check(m.players[0].hand.map(func(c: Dictionary) -> int: return CardDB.force(c)), [6, 2, 7], "Merlin renforce la main")
 	m.play(1, 0, 0)
-	check([m.can_pass(0), m.pass_round(0)], [false, false], "Merlin interdit de passer")
-	check(m.pass_round(0, true), true, "sauf quand le chrono est écoulé")
-	m = combat(["recrue"], ["morgane", "loki"])
-	var victim := put(m, 0, "robin")
-	m.turn = 1
-	m.play(1, 0, 0, victim.uid)
-	check([forces(m, 1), CardDB.force(m.players[1].hand[0])], [[[4], [2]], 2], "Morgane")
-	check(forces(duel(0, "robin", ["lupin"], ["silver"]), 0), [[6, 4], [4]], "Robin prend aux riches")
-	check(forces(duel(0, "robin", ["arthur", "lupin"], ["loki"]), 0), [[2, 7, 5], [4]], "Robin prend aussi chez vous")
+	check(m.pass_round(0), true, "Merlin laisse passer")
+	check(forces(duel(1, "morgane", [], ["robin"], 0), 1), [[4], [2]], "Morgane")
+	check(forces(duel(0, "robin", ["lupin", "hercule", "nemo"], []), 0)[0], [5, 8, 7, 4], "Robin aide les plus faibles")
 	for s in 10:
-		m = combat(["recrue"], ["baba_yaga", "loki", "recrue"])
+		m = combat(["recrue"], ["baba_yaga", "loki"])
 		m.rng.seed = s
 		m.turn = 1
 		m.play(1, 0, 0)
-		check(m.score(1) + m.players[1].hand.size(), 5 + 2 + (3 if m.score(1) == 9 else 0) - (0 if m.score(1) == 9 else 0), "Baba Yaga")
-	check(forces(duel(0, "wukong", [], []), 0)[0], [4, 3], "Wukong et son clone")
+		check([m.score(1), m.players[1].hand.size()] in [[9, 1], [5, 2]], true, "Baba Yaga")
 	m = duel(0, "wukong", [], [])
 	m.players[1].hand.assign([{"id": "cavalier"}, {"id": "recrue"}])
 	m.play(1, 0, 0)
-	check(forces(m, 0)[0], [1], "le clone disparaît")
-	m = duel(0, "mulan", [], [])
+	check(forces(m, 0)[0], [1, 3], "le clone reste")
+	m = duel(0, "mulan", [], [], -1, {"seen": true})
 	check(m.score(0), 3, "Mulan attend")
 	m.pass_round(1)
 	m.pass_round(0)
 	check(m.last_result.scores, [7, 0], "Mulan se révèle")
-	m = duel(0, "mulan", [], [], -1, {"seen": true})
-	m.pass_round(1)
-	m.pass_round(0)
-	check(m.last_result.scores, [3, 0], "Mulan déjà révélée")
 	m = duel(1, "meduse", [], ["mulan"], 0)
 	m.pass_round(0)
 	m.pass_round(1)
-	check(m.last_result.scores, [3, 4], "Méduse fige Mulan")
+	check(m.last_result.scores, [3, 3], "Méduse fige Mulan")
 	m = combat(["hercule", "recrue"], ["recrue"])
 	for i in 4:
 		put(m, 1, "loki")
@@ -397,20 +394,15 @@ func test_legends() -> void:
 	check(m.score(0), 11, "Hercule face à la foule")
 	m.pass_round(1)
 	m.pass_round(0)
-	check([m.players[0].kept, m.players[0].discard], [[{"id": "hercule", "kept": true, "blocked": true}] as Array[Dictionary], [] as Array[String]], "Hercule revient bloqué")
-	m.next_round()
-	m.buy(0, [])
-	m.buy(1, [])
-	m.turn = 0
-	check(m.can_play(0, 0), false, "Hercule bloqué")
-	check(forces(duel(1, "loki", ["dorian"], ["arthur", "hercule"], 1), 1), [[7, 5], [4, 10]], "Loki prend la place d'Arthur")
-	check(forces(duel(1, "loki", [], ["hercule"]), 1)[0], [4], "Loki sans cible")
+	check([m.players[0].kept, m.players[0].discard], [[] as Array[Dictionary], ["hercule"] as Array[String]], "Hercule part à la défausse")
+	check(forces(duel(1, "loki", [], ["arthur", "hercule"]), 1)[0], [10], "Loki imite Hercule")
+	check(forces(duel(1, "loki", [], ["recrue"]), 1)[0], [4], "Loki garde sa Force")
 	m = combat(["recrue"], ["anubis", "recrue"])
 	m.players[1].discard.assign(["reine", "loki"])
 	put(m, 1, "silver")
 	m.turn = 1
 	m.play(1, 0, 0, 1)
-	check([forces(m, 1)[0], m.players[1].hand[-1].id, m.players[1].discard], [[5, 4], "loki", ["reine"] as Array[String]], "Anubis")
+	check([forces(m, 1)[0], m.players[1].hand[-1].id, m.players[1].discard], [[7, 4], "loki", ["reine"] as Array[String]], "Anubis")
 
 
 ## Des matchs entiers entre deux adversaires automatiques, pour détecter blocages et incohérences.

@@ -25,7 +25,5 @@ static func play(m: MatchState, sides: Array) -> bool:
 
 
 static func act(m: MatchState, side: RefCounted) -> bool:
-	if not m.guess.is_empty():
-		return m.guess_force(m.turn, side.choose_guess(m))
 	var a: Dictionary = side.choose_action(m)
 	return m.pass_round(m.turn) if a.has("pass") else m.play(m.turn, a.index, a.row, a.choice)

@@ -24,10 +24,6 @@ func choose_purchase(state: MatchState) -> Array[int]:
 	return picks
 
 
-func choose_guess(_state: MatchState) -> int:
-	return randi_range(5, 8)
-
-
 func choose_action(state: MatchState) -> Dictionary:
 	var foe := state.players[1 - me]
 	var hand := state.players[me].hand

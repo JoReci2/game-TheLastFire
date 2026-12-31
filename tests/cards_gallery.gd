@@ -7,11 +7,11 @@ func _initialize() -> void:
 	var small := []
 	for id: String in CardDB.CARDS:
 		var card := CardDB.get_card(id)
-		var hand := CardView.fit_effects(card, CardView.FULL.x - 28, 112, 14, 11)
-		var buy := CardView.fit_effects(card, 295 - 109 - 8 - 13, 156 - 36, 17, 11)
-		var ban := CardView.fit_effects(card, 238 - 63 - 8 - 13, 121 - 27, 15, 11)
-		var sheet := CardView.fit_effects(card, 256, 126, 18, 13)
-		if hand.height > 112 or buy.height > 120 or ban.height > 94 or sheet.height > 126:
+		var hand := CardView.fit_effect(card, CardView.FULL.x - 16, 112, 16, 12)
+		var buy := CardView.fit_effect(card, 295 - 109 - 8, 156 - 36, 20, 12)
+		var ban := CardView.fit_effect(card, 238 - 63 - 8, 121 - 27, 16, 12)
+		var sheet := CardView.fit_effect(card, 268, 122, 21, 14)
+		if hand.height > 112 or buy.height > 120 or ban.height > 94 or sheet.height > 122:
 			printerr("Texte trop long : ", id)
 			quit(1)
 			return

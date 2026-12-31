@@ -43,6 +43,6 @@ func _draw() -> void:
 		tag = CardView.UP if power > card.power else CardView.DOWN
 	Style.smooth(self, Style.slanted(Rect2(size.x - 56, 12, 42, 38)), tag)
 	draw_string(Style.TITLE, Vector2(size.x - 57, 42), str(power), HORIZONTAL_ALIGNMENT_CENTER, 42, 30, Style.PAPER)
-	if card.buff + card.debuff == "":
+	if card.kind == "":
 		draw_string(Style.BODY, Vector2(14, 78), "Carte gratuite, sans effet.", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, ink)
-	CardView.draw_effects(self, CardView.fit_effects(card, size.x - 40, size.y - 62, 18, 13), Vector2(14, 55), dark)
+	CardView.draw_effect(self, CardView.fit_effect(card, size.x - 28, size.y - 66, 21, 14), Vector2(14, 58), dark)
