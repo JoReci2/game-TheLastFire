@@ -12,6 +12,9 @@ Dans Jouer, « Changer d'apparence » choisit le héros que l'adversaire voit pe
 Chaque match terminé rapporte de l'expérience en Entraînement, et plus tard en Décontracté : 100 XP pour une victoire, 40 pour une défaite.
 Le niveau du joueur montre sa progression et ne débloque rien.
 
+Chaque niveau, de 2 à 20, donne une récompense visuelle : un titre, un cadre de portrait ou un dos de cartes. Elles se choisissent
+dans Apparence, onglet Récompenses, et ne changent ni les cartes, ni les braises, ni les règles.
+
 ## Tester
 
 ```sh
@@ -55,6 +58,7 @@ lancement, macOS la bloque. Il faut alors l'autoriser dans Réglages Système > 
 - Ajouter ou changer un effet : le texte et le type (`buff` ou `debuff`) sont dans `card_db.gd`, la règle dans `match_state.gd` (`_arrive` pour un effet
   à l'arrivée, `power_of` pour un effet permanent), l'intérêt pour l'ordinateur dans `ai_player.gd`.
 - `scripts/core/progress.gd` : difficulté choisie, apparence, chrono, résultats, expérience et volumes, conservés d'un match à l'autre.
+- Ajouter une récompense : son niveau et son nom sont dans `scripts/core/rewards.gd`, son dessin dans `scripts/ui/reward_art.gd`.
 - `scripts/ui/` : écrans et animations. La charte (couleurs, polices, décors) est dans `style.gd`, les effets dans `fx.gd`.
   Les règles avancent tout de suite ; `main.gd` joue ensuite l'animation, puis redessine l'écran.
 - `assets/` : images des cartes et des personnages, polices sous licence libre OFL.

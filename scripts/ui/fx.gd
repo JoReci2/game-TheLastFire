@@ -148,10 +148,12 @@ static func outlined(text: String, font_size: int, color: Color, edge: Color, fo
 	return l
 
 
-## La carte jouée vole de la main jusqu'à sa place sur la ligne.
-func fly(played: Dictionary, masked: bool, from: Vector2, to: Vector2, seconds: float) -> void:
+## La carte jouée vole de la main jusqu'à sa place sur la ligne. Celle de l'adversaire part de dos (turn).
+func fly(played: Dictionary, masked: bool, from: Vector2, to: Vector2, seconds: float, back := "", turn := false) -> void:
 	var card := CardView.create(played)
 	card.masked = masked
+	card.back = back
+	card.face_down = turn
 	card.show_cost = false
 	card.position = from - card.size / 2
 	_keep(card)
@@ -160,6 +162,9 @@ func fly(played: Dictionary, masked: bool, from: Vector2, to: Vector2, seconds: 
 	t.tween_property(card, "position", from.lerp(to, 0.65) - card.size / 2 - Vector2(0, 40), seconds * 0.6).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
 	t.parallel().tween_property(card, "scale", Vector2.ONE * 1.12, seconds * 0.6)
 	t.parallel().tween_property(card, "rotation", 0.1, seconds * 0.6)
+	t.tween_callback(func() -> void:
+		card.face_down = false
+		card.queue_redraw())
 	t.tween_property(card, "position", end, seconds * 0.4).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
 	t.parallel().tween_property(card, "scale", Vector2.ONE * 0.55, seconds * 0.4)
 	t.parallel().tween_property(card, "rotation", -0.15, seconds * 0.4)

@@ -4,6 +4,8 @@ extends SceneTree
 ## « vite » ne dessine que les images capturées. À lancer avec --fixed-fps 60, car les images non dessinées
 ## passent très vite. À retirer si le jeu utilise un jour des particules calculées par la carte graphique.
 
+const START_XP := 2200 - 40  ## niveau 8, à une défaite du niveau 9
+
 var main: Control
 var shots := ""
 var taken := {}
@@ -108,6 +110,22 @@ func run() -> void:
 	await shot("1_apparence")
 	if Progress.new("user://test_ui.json").look != "meduse":
 		printerr("Apparence non conservée")
+		quit(1)
+		return
+	await press("Récompenses")
+	await shot("1_recompenses_niveau_1")
+	var open := find(RewardButton, func(b: RewardButton) -> bool: return not b.disabled)
+	if open.size() != 3 or find(RewardButton, func(_b: RewardButton) -> bool: return true).size() != 22:
+		printerr("Au niveau 1, seuls les choix de départ sont possibles : ", open.size())
+		quit(1)
+		return
+	main.progress.xp = START_XP
+	main.show_rewards()
+	for id: String in ["stratege", "ruban", "lune"]:
+		await click(find(RewardButton, func(b: RewardButton) -> bool: return b.id == id)[0])
+	await shot("1_recompenses")
+	if Progress.new("user://test_ui.json").gear != {"title": "stratege", "frame": "ruban", "back": "lune"}:
+		printerr("Récompenses non conservées : ", main.progress.gear)
 		quit(1)
 		return
 	await press("Retour")
@@ -250,10 +268,16 @@ func run() -> void:
 	await shot("6_fin")
 	var gained: int = Progress.XP_WIN if main.game.last_result.winner == 0 else Progress.XP_LOSS
 	var bars := find(XpBar, func(_b: XpBar) -> bool: return true)
-	if bars.size() != 1 or int(bars[0].xp) != gained or Progress.new("user://test_ui.json").xp != gained:
+	if bars.size() != 1 or int(bars[0].xp) != START_XP + gained or Progress.new("user://test_ui.json").xp != START_XP + gained:
 		printerr("Expérience du match incorrecte")
 		quit(1)
 		return
+	await press("Voir ma récompense")
+	if find(RewardButton, func(b: RewardButton) -> bool: return b.id == "rempart" and not b.disabled).is_empty():
+		printerr("La récompense du niveau 9 devrait être obtenue")
+		quit(1)
+		return
+	await shot("7_recompense")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_ui.json"))
 	print("Bruitages entendus : ", heard.keys())
 	for id: String in ["clic", "choix", "achat", "tampon", "vol", "pose", "passe"]:
