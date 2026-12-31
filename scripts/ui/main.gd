@@ -78,6 +78,7 @@ var score_tweens: Array = [null, null]
 var result_shown := false
 var quit_dialog: ConfirmationDialog
 var progress := Progress.new()
+var looks: Array[String] = ["", ""]  ## héros qui représente chaque joueur pendant le match
 
 
 func _ready() -> void:
@@ -180,6 +181,7 @@ func start_match(with_clock: bool) -> void:
 	var mine: String = CardDB.DECKS.keys().pick_random()
 	game = MatchState.new(-1, [mine, CardDB.other_deck(mine)])
 	ai = AiPlayer.new(FOE, -1, progress.level)
+	looks = [_my_look(mine), _foe_look(CardDB.other_deck(mine))]
 	bans = []
 	ban_left = MatchState.BAN_SECONDS
 	steps = []
@@ -187,6 +189,16 @@ func start_match(with_clock: bool) -> void:
 	fx.decks = [mine, CardDB.other_deck(mine)]
 	sound.music(mine)
 	show_ban(true)
+
+
+## Le héros choisi par le joueur, sinon celui qui représente son camp.
+func _my_look(deck: String) -> String:
+	return progress.look if progress.look != "" else Style.LEADERS[deck]
+
+
+## L'ordinateur prend un héros de son camp, différent de celui du joueur.
+func _foe_look(deck: String) -> String:
+	return CardDB.deck_cards(deck).filter(func(id: String) -> bool: return id != progress.look).pick_random()
 
 
 func toggle_ban(id: String) -> void:
@@ -660,7 +672,8 @@ func show_play() -> void:
 	game = null
 	_new_screen(Backdrop.create(Backdrop.Mode.ONE, CardDB.ALLIANCE))
 	ink = Style.INK
-	_portrait("arthur", Rect2(890, 150, 440, 587))
+	_portrait(_my_look(CardDB.ALLIANCE), Rect2(890, 150, 440, 587))
+	_button("Changer d'apparence", Rect2(960, 644, 270, 58), show_looks)
 	_label("Jouer", Vector2(60, 28), 48)
 	_panel(Rect2(60, 110, 850, 500))
 	_label("Mode", Vector2(100, 128), 28)
@@ -680,6 +693,41 @@ func show_play() -> void:
 	_label("Matchs gagnés : %d sur %d" % [progress.won, progress.played], Vector2(104, 560), 16)
 	_button("Retour", Rect2(72, 648, 220, 56), show_menu)
 	_button("Lancer le match", Rect2(590, 640, 310, 66), func() -> void: start_match(progress.timed), true)
+
+
+## Le héros que l'adversaire verra en face de lui.
+func show_looks() -> void:
+	_new_screen(Backdrop.create(Backdrop.Mode.ONE, CardDB.ALLIANCE))
+	ink = Style.INK
+	_label("Apparence", Vector2(60, 28), 48)
+	_label("Le personnage que votre adversaire voit. Vos cartes ne changent pas.", Vector2(340, 54), 16)
+	_panel(Rect2(60, 106, 850, 522))
+	var top := 114.0
+	for deck: String in CardDB.DECKS:
+		_label(CardDB.DECKS[deck].name, Vector2(82, top), 22, Style.accent_dark(deck))
+		var ids := CardDB.deck_cards(deck)
+		for i in ids.size():
+			var face := LookButton.create(ids[i], ids[i] == progress.look)
+			face.position = Vector2(82 + (i % 10) * 81, top + 38 + (i / 10) * 106)
+			face.pressed.connect(_choose_look.bind(ids[i]))
+			screen.add_child(face)
+		top += 256
+	var look := _my_look(CardDB.ALLIANCE)
+	_portrait(look, Rect2(890, 150, 440, 587))
+	var title := _label(CardDB.get_card(look).name if progress.look != "" else "Selon votre camp", Vector2(930, 40), 30)
+	title.size.x = 330
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_button("Retour", Rect2(72, 648, 220, 56), show_play, true)
+	var follow := _button("Selon mon camp", Rect2(640, 648, 250, 56), _choose_look.bind(""))
+	follow.tooltip_text = "Le roi Arthur pour l'Alliance, Dracula pour l'Ombre."
+	if progress.look == "":
+		_mark_chosen(follow)
+
+
+func _choose_look(id: String) -> void:
+	sound.play("choix")
+	progress.set_look(id)
+	show_looks()
 
 
 func _choose_level(level: int) -> void:
@@ -925,8 +973,8 @@ func show_combat(entering := false) -> void:
 	fx.set_score(game.score(ME), game.score(FOE, ME))
 	var my_turn := game.phase == MatchState.Phase.COMBAT and game.turn == ME
 	var kind := _choice_kind() if chosen_row >= 0 else ""
-	var foe_face := _portrait(Style.LEADERS[theirs], Rect2(986, 4, 330, 246), Rect2(0, 150, 900, 671))
-	var my_face := _portrait(Style.LEADERS[mine], Rect2(940, 262, 370, 470), Rect2(0, 90, 900, 1110))
+	var foe_face := _portrait(looks[FOE], Rect2(986, 4, 330, 246), Rect2(0, 150, 900, 671))
+	var my_face := _portrait(looks[ME], Rect2(940, 262, 370, 470), Rect2(0, 90, 900, 1110))
 	_bar(FOE, Vector2(34, 10), _combat_details(FOE), Style.text_on(theirs))
 	for side in 2:
 		for line in 2:
@@ -1129,7 +1177,7 @@ func _show_result() -> void:
 	result_shown = true
 	_new_screen(Backdrop.create(Backdrop.Mode.VICTORY, deck))
 	ink = Style.INK
-	_slide(_portrait(_best_unit(result.winner), Rect2(610, -10, 640, 853)), Vector2(560, 0), 0.42)
+	_slide(_portrait(looks[result.winner] if over else _best_unit(result.winner), Rect2(610, -10, 640, 853)), Vector2(560, 0), 0.42)
 
 	var title := "Manche gagnée" if won else "Manche perdue"
 	if over:
@@ -1165,9 +1213,9 @@ func _show_result() -> void:
 		fx.burst(Vector2(120 + i * 250, 90 + (i % 2) * 420), 10, [Style.SUN, Color.WHITE, Style.accent(deck)], 420)
 
 
-## L'unité la plus forte du vainqueur s'affiche en grand.
+## L'unité la plus forte du vainqueur s'affiche en grand à la fin d'une manche.
 func _best_unit(side: int) -> String:
-	var best: String = Style.LEADERS[game.players[side].deck_id]
+	var best := looks[side]
 	var best_power := 0
 	for i in game.boards[side].size():
 		var id: String = game.boards[side][i].id

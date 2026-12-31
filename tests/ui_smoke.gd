@@ -97,6 +97,21 @@ func run() -> void:
 		quit(1)
 		return
 	await shot("1_jouer")
+	await press("Changer d'apparence")
+	await shot("1_apparence_camp")
+	var faces := find(LookButton, func(_b: LookButton) -> bool: return true)
+	if faces.size() != 40:
+		printerr("Il manque des apparences : ", faces.size())
+		quit(1)
+		return
+	await click(find(LookButton, func(b: LookButton) -> bool: return b.id == "meduse")[0])
+	await shot("1_apparence")
+	if Progress.new("user://test_ui.json").look != "meduse":
+		printerr("Apparence non conservée")
+		quit(1)
+		return
+	await press("Retour")
+	await shot("1_jouer_meduse")
 	await press("Retour")
 	await press("Règles")
 	await shot("2_regles")
@@ -145,6 +160,10 @@ func run() -> void:
 		drawn[main.game.players[0].deck_id] = true
 		if main.game.players[1].deck_id != CardDB.other_deck(main.game.players[0].deck_id):
 			printerr("Les deux joueurs ont le même deck")
+			quit(1)
+			return
+		if main.looks[0] != "meduse" or main.looks[1] == "meduse" or CardDB.deck_of(main.looks[1]) != main.game.players[1].deck_id:
+			printerr("Apparences incorrectes : ", main.looks)
 			quit(1)
 			return
 	if drawn.size() != 2:
