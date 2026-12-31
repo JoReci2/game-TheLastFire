@@ -79,35 +79,65 @@ func answer_choice() -> void:
 
 func run() -> void:
 	await wait(10)
+	var entries := find(Button, func(_b: Button) -> bool: return true).map(func(b: Button) -> String: return b.text)
+	if entries != ["Jouer", "Teams", "Paramètres", "Règles", "Quitter"]:
+		printerr("Menu principal incorrect : ", entries)
+		quit(1)
+		return
+	await shot("1_menu")
+	await press("Jouer")
 	await press("Normal")
 	if main.progress.level != AiPlayer.Level.NORMAL:
 		printerr("Niveau incorrect")
 		quit(1)
 		return
-	await shot("1_menu")
-	await press("Comment jouer")
+	var coming := find(Button, func(b: Button) -> bool: return b.disabled).map(func(b: Button) -> String: return b.text)
+	if coming != ["Décontracté", "Compétitif"]:
+		printerr("Les modes en ligne n'existent pas encore, ils doivent être grisés : ", coming)
+		quit(1)
+		return
+	await shot("1_jouer")
+	await press("Retour")
+	await press("Règles")
 	await shot("2_regles")
 	await press("Retour")
-	await press("Voir les decks")
-	await shot("2_deck_alliance")
+	await press("Teams")
+	await shot("2_team_alliance")
 	await press("L'Ombre")
-	await shot("2_deck_ombre")
+	await shot("2_team_ombre")
 	await press("L'Alliance")
-	await press("Menu")
+	await press("Jouer")  # mène au choix du mode, pas directement au match
+	await press("Retour")
 	if not find(Button, func(b: Button) -> bool: return b.text in ["L'Alliance", "L'Ombre"]).is_empty():
 		printerr("Le camp ne doit pas se choisir")
 		quit(1)
 		return
-	await press("Son")
+	await press("Paramètres")
 	for i in 4:
 		await press("+")
-	await shot("2_son")
+	await shot("2_parametres")
 	await press("Couper le son")
 	if main.progress.music != 10 or not AudioServer.is_bus_mute(AudioServer.get_bus_index(Sound.MUSIC)):
 		printerr("Réglage du son incorrect : ", main.progress.music)
 		quit(1)
 		return
 	await press("Remettre le son")
+	for choice: String in ["Sans", "Avec"]:
+		await press(choice)
+		if Progress.new("user://test_ui.json").timed != (choice == "Avec"):
+			printerr("Réglage du chrono incorrect : ", choice)
+			quit(1)
+			return
+		if choice == "Sans":
+			await press("Retour")
+			await press("Jouer")
+			await press("Lancer le match")
+			if main.timed:
+				printerr("Le match devrait être sans chrono")
+				quit(1)
+				return
+			main.show_menu()
+			await press("Paramètres")
 	await press("Retour")
 	var drawn := {}
 	for i in 30:
@@ -122,7 +152,12 @@ func run() -> void:
 		quit(1)
 		return
 	main.show_menu()
-	await press("Jouer contre l'ordinateur")
+	await press("Jouer")
+	await press("Lancer le match")
+	if not main.timed or main.ai.level != AiPlayer.LEVELS[AiPlayer.Level.NORMAL]:
+		printerr("Chrono ou difficulté non repris dans le match")
+		quit(1)
+		return
 	var foe_cards := CardDB.deck_cards(main.game.players[1].deck_id)
 	for i in [9, 2, 2, 15]:  # la 3e carte est choisie, retirée puis remplacée
 		await click(find(CardView, func(_c: CardView) -> bool: return true)[i])

@@ -205,9 +205,13 @@ func test_progress() -> void:
 	again.set_sound(0, 12, true)
 	again = Progress.new(path)
 	check([again.music, again.effects, again.muted], [0, 10, true], "volumes conservés et bornés")
+	check(again.timed, true, "chrono de départ")
+	again.set_timed(false)
+	check(Progress.new(path).timed, false, "chrono conservé")
 	FileAccess.open(path, FileAccess.WRITE).store_string('{"version": 2, "level": 1, "unlocked": ["archer"], "active": ["archer"], "pending": 1, "played": 4, "won": 3}')
 	p = Progress.new(path)
 	check([p.music, p.effects, p.muted], [6, 8, false], "ancien fichier sans volumes")
+	check(p.timed, true, "ancien fichier sans chrono")
 	check([p.level, p.played, p.won], [AiPlayer.Level.NORMAL, 4, 3], "sauvegarde 0.4 reprise")
 	for bad: String in ["{oups", "[]", '{"level": "x", "won": []}']:
 		FileAccess.open(path, FileAccess.WRITE).store_string(bad)
