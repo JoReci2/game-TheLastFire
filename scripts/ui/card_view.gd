@@ -1,18 +1,25 @@
 class_name CardView
 extends Control
-## Une carte : en grand dans la main et les listes, en petit (compact) sur le plateau.
+## Une carte : debout dans la main, en fiche large (wide) dans les listes où l'on choisit, en petit (compact) sur le
+## plateau. Les effets sont toujours écrits sur un fond uni, jamais sur le dessin.
 
 signal clicked
 
 const FULL := Vector2(148, 204)
-const SMALL := Vector2(92, 76)
+const SMALL := Vector2(118, 76)
 const UP := Color("2fc46a")
 const DOWN := Color("5a3fd0")
+## Noms courts, pour les cartes en jeu.
+const SHORT := {"cavalier": "Cavalier", "invisible": "Invisible", "quichotte": "Quichotte", "silver": "Silver", "nemo": "Nemo",
+	"holmes": "Holmes", "sorciere": "Sorcière", "reine": "Reine", "chapelier": "Chapelier", "fantome": "Fantôme", "robin": "Robin",
+	"chaperon": "Chaperon", "lupin": "Lupin", "arthur": "Arthur", "dorian": "Dorian", "chat_botte": "Chat botté",
+	"creature": "Créature", "wukong": "Wukong"}
 
 var id := ""
 var title := ""
 var power := -1          ## puissance affichée (celle du plateau peut différer de la carte)
 var compact := false
+var wide := false
 var selected := false
 var disabled := false
 var highlighted := false
@@ -34,7 +41,7 @@ var _art: Texture2D  ## gardée ici : une image libérée pendant le dessin s'af
 
 
 ## card : l'identifiant d'une carte, ou une carte de la main avec ses bonus.
-static func create(card: Variant, is_compact := false, scale_factor := 1.0) -> CardView:
+static func create(card: Variant, is_compact := false, scale_factor := 1.0, area := Vector2.ZERO) -> CardView:
 	var held: Dictionary = card if card is Dictionary else {"id": card}
 	var card_id: String = held.id
 	var v := CardView.new()
@@ -44,12 +51,20 @@ static func create(card: Variant, is_compact := false, scale_factor := 1.0) -> C
 	v.compact = is_compact
 	v.zoom = scale_factor
 	v.power = CardDB.force(held)
-	v.custom_minimum_size = SMALL if is_compact else FULL * scale_factor
+	v.custom_minimum_size = area if area != Vector2.ZERO else (SMALL if is_compact else FULL * scale_factor)
 	v.size = v.custom_minimum_size
 	v.pivot_offset = v.size / 2
 	v.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	v.mouse_filter = Control.MOUSE_FILTER_PASS if is_compact else Control.MOUSE_FILTER_STOP
 	v.tooltip_text = describe(card_id, v.title)
+	return v
+
+
+## Fiche large : le dessin à gauche, les effets à droite.
+static func create_wide(card: Variant, area: Vector2) -> CardView:
+	var v := create(card, false, 1.0, area)
+	v.wide = true
+	v.tooltip_text = ""
 	return v
 
 
@@ -80,6 +95,8 @@ func _gui_input(event: InputEvent) -> void:
 func _draw() -> void:
 	if compact:
 		_draw_unit()
+	elif wide:
+		_draw_wide()
 	else:
 		_draw_card()
 
@@ -110,7 +127,9 @@ func _draw_card() -> void:
 		_draw_back(Rect2(Vector2.ZERO, FULL))
 		draw_set_transform(Vector2.ZERO)
 		return
-	draw_texture_rect(_art, Rect2(Vector2.ZERO, FULL), false, shade)
+	var texts := {} if brief else fit_effects(card, FULL.x - 28, 112, 14, 11)
+	var top: float = FULL.y if brief else FULL.y - 28 - texts.height
+	_draw_art(Rect2(0, 0, FULL.x, top), shade)
 	var tag := Color(Style.ROSE if dark else Style.PAPER) * shade
 	var number := Style.PAPER if dark else Style.INK
 	if power != card.power:
@@ -125,21 +144,12 @@ func _draw_card() -> void:
 	if note != "":
 		draw_style_box(Style.box(Style.INK, true, 3), Rect2(56, 5, 48 if show_cost else 86, 20))
 		draw_string(Style.BODY, Vector2(56, 20), note, HORIZONTAL_ALIGNMENT_CENTER, 48 if show_cost else 86, 12, Style.SUN)
-	var ink := Color(Style.PAPER, 0.55 if stamped else 1.0)
-	var bottom := 197.0
-	for part: Array in [[card.debuff, Color("ffb3c8"), -1], [card.buff, Color("c4ffd6"), 1]]:
-		if brief or part[0] == "":
-			continue
-		var lines := _wrap(part[0])
-		for i in lines.size():
-			draw_string(Style.BODY, Vector2(17, bottom - (lines.size() - 1 - i) * 12.5), lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(part[1], ink.a))
-		var at := Vector2(10, bottom - (lines.size() - 1) * 12.5 - 4)
-		draw_colored_polygon([at + Vector2(-3.5, 2.5 * part[2]), at + Vector2(3.5, 2.5 * part[2]), at + Vector2(0, -3.5 * part[2])], Color(part[1], ink.a))
-		bottom -= lines.size() * 12.5 + 2
 	if brief:
-		draw_string(Style.TITLE, Vector2(7, 192), title, HORIZONTAL_ALIGNMENT_CENTER, 134, Style.fit(Style.TITLE, title, 23, 134), ink)
+		draw_string(Style.TITLE, Vector2(7, 192), title, HORIZONTAL_ALIGNMENT_CENTER, 134, Style.fit(Style.TITLE, title, 23, 134), Style.PAPER)
 	else:
-		draw_string(Style.TITLE, Vector2(8, bottom - 1), title, HORIZONTAL_ALIGNMENT_LEFT, -1, Style.fit(Style.TITLE, title, 18, 132), ink)
+		draw_rect(Rect2(0, top, FULL.x, FULL.y - top), Style.NIGHT if dark else Style.PAPER)
+		draw_string(Style.TITLE, Vector2(8, top + 19), title, HORIZONTAL_ALIGNMENT_LEFT, -1, Style.fit(Style.TITLE, title, 19, 132), Style.PAPER if dark else Style.INK)
+		draw_effects(self, texts, Vector2(8, top + 25), dark)
 	if stamped:
 		draw_set_transform(FULL * zoom / 2, deg_to_rad(-14), Vector2.ONE * zoom * stamp_scale)
 		draw_rect(Rect2(-86, -23, 172, 46), Style.SUN)
@@ -147,17 +157,99 @@ func _draw_card() -> void:
 	draw_set_transform(Vector2.ZERO)
 
 
-## Découpe le texte en lignes, pour garder un interligne serré.
-static func _wrap(text: String) -> PackedStringArray:
+## Le dessin de la carte, recadré sur le visage pour remplir la zone.
+func _draw_art(rect: Rect2, shade: Color) -> void:
+	var full := _art.get_size()
+	var area := Vector2(full.x, full.x * rect.size.y / rect.size.x)
+	if area.y > full.y:
+		area = Vector2(full.y * rect.size.x / rect.size.y, full.y)
+	var from := Vector2((full.x - area.x) / 2, clampf(full.y * 0.37 - area.y / 2, 0, full.y - area.y))
+	draw_texture_rect_region(_art, rect, Rect2(from, area), shade)
+
+
+func _draw_wide() -> void:
+	var card := CardDB.get_card(id)
+	var dark := CardDB.deck_of(id) == CardDB.SHADOW
+	var big := size.y > 130
+	var edge := 4.0 if selected or (_hover and not disabled) else 2.0
+	var frame := Style.box(Style.SUN if edge > 2 else (Color("6b2f63") if dark else Style.PAPER), false, 10)
+	frame.shadow_color = Color(Style.SUN, 0.6) if selected else Color(Style.INK, 0.25)
+	frame.shadow_size = 10 if selected else 1
+	frame.shadow_offset = Vector2.ZERO if selected else Vector2(0, 4)
+	draw_style_box(frame, Rect2(Vector2.ZERO, size).grow(edge))
+	draw_rect(Rect2(Vector2.ZERO, size), Style.NIGHT if dark else Style.PAPER)
+	var shade := Color(0.5, 0.5, 0.58) if disabled or stamped else Color.WHITE
+	var art := Rect2(0, 0, 100 if big else 56, size.y)
+	_draw_art(art, shade)
+	var unit := 1.0 if big else 0.8
+	Style.smooth(self, [Vector2.ZERO, Vector2(48, 0) * unit, Vector2(39, 36) * unit, Vector2(0, 36) * unit], Style.ROSE if dark else Style.PAPER)
+	draw_string(Style.TITLE, Vector2(0, 30 * unit), str(power), HORIZONTAL_ALIGNMENT_CENTER, 42 * unit, int(33 * unit), Style.PAPER if dark else Style.INK)
+	if show_cost:
+		var at := Vector2(22, size.y - 22 * unit) if big else Vector2(18, size.y - 18)
+		draw_circle(at, 19 * unit, Style.INK, true, -1.0, true)
+		draw_circle(at, 17 * unit, Style.SUN, true, -1.0, true)
+		draw_string(Style.TITLE, at + Vector2(-17, 8 * unit), str(card.cost), HORIZONTAL_ALIGNMENT_CENTER, 33, int(23 * unit), Style.INK)
+	var left := art.end.x + (9 if big else 7)
+	var room := size.x - left - 8
+	var name_size := Style.fit(Style.TITLE, title, 22 if big else 17, room)
+	var under := 32.0 if big else 23.0
+	draw_string(Style.TITLE, Vector2(left, under - 8 if big else 17.0), title, HORIZONTAL_ALIGNMENT_LEFT, -1, name_size, Style.PAPER if dark else Style.INK)
+	draw_effects(self, fit_effects(card, room - 13, size.y - under - 4, 17 if big else 15, 11), Vector2(left, under), dark)
+	if stamped:
+		draw_rect(Rect2(Vector2.ZERO, size), Color(Style.INK, 0.45))
+		draw_set_transform(size / 2, deg_to_rad(-9), Vector2.ONE * stamp_scale)
+		draw_rect(Rect2(-86, -23, 172, 46), Style.SUN)
+		draw_string(Style.TITLE, Vector2(-86, 10), "Éliminée", HORIZONTAL_ALIGNMENT_CENTER, 172, 29, Style.INK)
+		draw_set_transform(Vector2.ZERO)
+
+
+## Le bonus et le malus, à la plus grande taille qui tient dans la zone : {"size", "height", "parts"}.
+static func fit_effects(card: Dictionary, width: float, height: float, largest: int, smallest: int) -> Dictionary:
+	var fitted := {}
+	for font_size in range(largest, smallest - 1, -1):
+		var parts := [_wrap(card.buff, font_size, width), _wrap(card.debuff, font_size, width)]
+		var count: int = parts[0].size() + parts[1].size()
+		fitted = {"size": font_size, "height": count * _leading(font_size) + (4.0 if count > 0 else 0.0), "parts": parts}
+		if fitted.height <= height:
+			break
+	return fitted
+
+
+static func _leading(font_size: int) -> float:
+	return roundf(font_size * 1.18)
+
+
+## Bonus en vert avec une flèche vers le haut, malus en rose avec une flèche vers le bas.
+static func draw_effects(on: CanvasItem, texts: Dictionary, at: Vector2, dark: bool) -> void:
+	var colors := [Color("9dffbe"), Color("ffb3c8")] if dark else [Color("0b6b39"), Color("a80f43")]
+	var step := _leading(texts.size)
+	var y := at.y
+	for i in 2:
+		var way := 1.0 if i == 0 else -1.0
+		if not texts.parts[i].is_empty():
+			var c := Vector2(at.x + 4, y + step * 0.55)
+			on.draw_colored_polygon([c + Vector2(-4.5, 3.5 * way), c + Vector2(4.5, 3.5 * way), c + Vector2(0, -4.5 * way)], colors[i])
+		for line: String in texts.parts[i]:
+			y += step
+			on.draw_string(Style.BODY, Vector2(at.x + 13, y - step * 0.2), line, HORIZONTAL_ALIGNMENT_LEFT, -1, texts.size, colors[i])
+		y += 4
+
+
+## Découpe le texte en lignes, pour garder un interligne serré. Un nombre reste avec le mot qui le précède.
+static func _wrap(text: String, font_size: int, width: float) -> PackedStringArray:
 	var lines := PackedStringArray()
 	if text == "":
 		return lines
-	var paragraph := TextParagraph.new()
-	paragraph.width = 125
-	paragraph.add_string(text, Style.BODY, 11)
-	for i in paragraph.get_line_count():
-		var part := paragraph.get_line_range(i)
-		lines.append(text.substr(part.x, part.y - part.x).strip_edges())
+	var glue := RegEx.create_from_string(" (?=[0-9:]+( |[.,]|$))")
+	var line := ""
+	for word in glue.sub(text, "\u00a0", true).split(" "):
+		var longer := word if line == "" else line + " " + word
+		if line != "" and Style.BODY.get_string_size(longer, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > width:
+			lines.append(line)
+			line = word
+		else:
+			line = longer
+	lines.append(line)
 	return lines
 
 
@@ -184,17 +276,20 @@ func _draw_unit() -> void:
 		return
 	var uvs := PackedVector2Array()
 	for p in shape:
-		uvs.append(Vector2(0.5 + (p.x - size.x / 2) / size.x * 0.5, 0.385 + (p.y / size.y - 0.5) * 0.3))
+		uvs.append(Vector2(0.5 + (p.x - size.x / 2) / size.x * 0.74, 0.435 + (p.y / size.y - 0.5) * 0.74 * 0.7255 * size.y / size.x))
 	draw_colored_polygon(shape, Color(0.72, 0.9, 1.0) if status == "Figée" else Color.WHITE, uvs, _art)
 	if status != "":
 		draw_colored_polygon(Style.slanted(Rect2(3, 0, size.x - 6, 17)), Color(Style.INK, 0.85))
-		draw_string(Style.BODY, Vector2(4, 13), status, HORIZONTAL_ALIGNMENT_CENTER, size.x, Style.fit(Style.BODY, status, 12, 84), Style.SUN)
+		draw_string(Style.BODY, Vector2(4, 13), status, HORIZONTAL_ALIGNMENT_CENTER, size.x, Style.fit(Style.BODY, status, 13, size.x - 12), Style.SUN)
+	var slant := size.y * Style.SKEW / 2
+	draw_colored_polygon([Vector2(-slant + 3, size.y - 21), Vector2(size.x - slant + 3, size.y - 21), Vector2(size.x - slant, size.y), Vector2(-slant, size.y)], Color(Style.INK, 0.88))
+	var short: String = "Hyde" if title == "Mister Hyde" else SHORT.get(id, title)
+	draw_string(Style.BODY, Vector2(36, size.y - 5), short, HORIZONTAL_ALIGNMENT_CENTER, size.x - 42, Style.fit(Style.BODY, short, 14, size.x - 44), Style.PAPER)
 	var tag := Style.ROSE if dark else Style.PAPER
 	var ink := Style.PAPER if dark else Style.INK
 	if power != card.power:
 		tag = UP if power > card.power else DOWN
 		ink = Style.PAPER
-	var slant := size.y * Style.SKEW / 2
 	Style.smooth(self, [Vector2(-slant + 4, size.y - 25), Vector2(34, size.y - 25), Vector2(38, size.y), Vector2(-slant, size.y)], tag)
 	draw_string(Style.TITLE, Vector2(-4, size.y - 4), str(power), HORIZONTAL_ALIGNMENT_CENTER, 39, 23, ink)
 

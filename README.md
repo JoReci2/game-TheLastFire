@@ -16,6 +16,12 @@ godot --headless -s res://tests/idle_match.gd  # les chronos terminent un match 
 godot -s res://tests/ui_smoke.gd               # un match entier à la souris dans l'interface
 ```
 
+Après avoir changé le texte d'une carte, vérifier qu'il tient partout (avec un dossier, dessine aussi toutes les cartes) :
+
+```sh
+godot -s res://tests/cards_gallery.gd -- [dossier]
+```
+
 Mesurer l'équilibre entre les deux decks : 500 matchs au niveau Difficile (2), avec l'effet de chaque carte (`detail`) :
 
 ```sh

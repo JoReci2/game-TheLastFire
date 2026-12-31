@@ -75,7 +75,7 @@ func answer_choice() -> void:
 		"mode": await press("+3 Force")
 		"number": await press("7")
 		"hand": await click(main.hand_views[main.choices[0]])
-		"discard": await click(find(CardView, func(c: CardView) -> bool: return c.brief)[0])
+		"discard": await click(find(CardView, func(c: CardView) -> bool: return c.targetable)[0])
 		_: await click(find(CardView, func(c: CardView) -> bool: return c.targetable)[0])
 
 
