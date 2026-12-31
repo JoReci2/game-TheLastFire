@@ -73,9 +73,7 @@ func answer_choice() -> void:
 	await shot("4_choix_" + kind)
 	match kind:
 		"mode": await press("+3 Force")
-		"number": await press("7")
-		"hand": await click(main.hand_views[main.choices[0]])
-		"discard": await click(find(CardView, func(c: CardView) -> bool: return c.brief)[0])
+		"discard": await click(find(CardView, func(c: CardView) -> bool: return c.targetable)[0])
 		_: await click(find(CardView, func(c: CardView) -> bool: return c.targetable)[0])
 
 
@@ -162,10 +160,6 @@ func run() -> void:
 					continue
 				if main.game.players[1].passed and main.game.score(0) > main.game.score(1):
 					await press("Passer")
-					continue
-				if not main.game.guess.is_empty():
-					await shot("4_devine")
-					await press(str(3 + steps % 6))
 					continue
 				var hand := find(CardView, func(c: CardView) -> bool: return not c.compact and not c.disabled)
 				if hand.is_empty():

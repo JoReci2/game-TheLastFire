@@ -12,8 +12,8 @@ const ROW_TOP := {FOE: [142.0, 54.0], ME: [298.0, 384.0]}  ## hauteur des lignes
 
 ## Les capacités qui ont droit à un plan rapproché, quand elles touchent une autre carte.
 const CLOSE_UPS := {"dracula": ["Morsure", "吸血"], "cthulhu": ["Le grand réveil", "深淵"], "reine": ["Coupez-lui la tête !", "処刑"],
-	"cavalier": ["Coup fatal", "一撃必殺"], "loki": ["Tour de passe-passe", "欺瞞"], "meduse": ["Pétrification", "石化"],
-	"robin": ["Prendre aux riches", "義賊"], "jekyll": ["Hyde se réveille", "変身"], "chapelier": ["Changement de place !", "交換"]}
+	"cavalier": ["Coup fatal", "一撃必殺"], "meduse": ["Pétrification", "石化"], "robin": ["Donner aux pauvres", "義賊"],
+	"chapelier": ["L'heure du thé !", "欺瞞"]}
 
 const RULES := """Gagnez 3 manches avant votre adversaire. Une manche se gagne au plus haut total de Force.
 
@@ -21,9 +21,9 @@ ACHAT. Dépensez vos braises pour choisir jusqu'à 6 cartes. Les places vides de
 
 COMBAT. Chacun son tour, posez une carte ou passez. Après avoir passé, vous ne jouez plus de la manche.
 
-HÉROS. Chaque héros a un bonus (en vert) et un malus (en rose). Une carte est « ciblée » quand un effet la vise, elle seule, qu'il soit allié ou adverse.
+HÉROS. Chaque héros a un seul effet : un bonus pour votre camp (étiquette verte) ou un malus pour l'adversaire (étiquette rose). Aucune carte ne vous pénalise.
 
-GARDER. Jusqu'à 3 héros achetés et non joués restent pour la manche suivante. Cthulhu, Nemo et Jekyll en profitent. Les autres héros joués, éliminés ou défaussés vont dans votre défausse.
+GARDER. Jusqu'à 3 héros achetés et non joués restent pour la manche suivante. Jekyll en profite pour devenir Hyde. Les héros joués, éliminés ou défaussés vont dans votre défausse.
 
 ÉCONOMIE. Une victoire rapporte 12 braises, une défaite 8, puis 10 si elle suit une autre défaite. Chaque carte adverse éliminée en rapporte 1.
 
@@ -32,9 +32,9 @@ DECKS. L'Alliance et l'Ombre ont 20 héros chacune. Votre camp est tiré au sort
 ÉGALITÉ. La manche va au moins dépensier, puis au premier à avoir passé."""
 
 ## Ce qu'on demande au joueur, selon le choix lié à la carte.
-const ASK := {"enemy": "Choisissez une carte adverse.", "ally": "Choisissez une de vos cartes en jeu.", "any": "Choisissez une carte en jeu.",
-	"hand": "Quelle carte donnez-vous ?", "discard": "Quelle carte de votre défausse reprenez-vous ?",
-	"mode": "Que fait Alice ?", "number": "Quelle Force secrète pour Pinocchio ?"}
+const ASK := {"enemy": "Choisissez une carte adverse.", "ally": "Choisissez une de vos cartes en jeu.",
+	"discard": "Quelle carte de votre défausse reprenez-vous ?", "mode": "Que fait Alice ?"}
+
 
 var game: MatchState
 var ai: AiPlayer
@@ -56,6 +56,8 @@ var last_uid := -1
 var last_side := -1
 
 var screen: Control
+var sheet: CardSheet             ## fiche de la carte lue, en combat
+var sheet_rest: Callable         ## ce que montre la fiche quand la souris ne survole rien
 var fx: Fx
 var sound: Sound
 var _ticked := 0                  ## dernière seconde annoncée par le chrono
@@ -116,10 +118,7 @@ func _process(delta: float) -> void:
 			if timed:
 				clocks[side] -= delta
 				if clocks[side] <= 0 and not busy():
-					if not game.guess.is_empty():
-						_do_guess(side, randi_range(3, 8))
-					else:
-						_do_pass(side, true)
+					_do_pass(side)
 					return
 			_update_clock(clocks[side])
 			if side == FOE and not busy():
@@ -248,9 +247,6 @@ func _unselect() -> void:
 func select_card(index: int) -> void:
 	if busy() or game.phase != MatchState.Phase.COMBAT or game.turn != ME:
 		return
-	if chosen_row >= 0 and index != selected and _choice_kind() == "hand":
-		answer(index)
-		return
 	var again := selected == index
 	_unselect()
 	if not again and game.can_play(ME, index):
@@ -314,11 +310,11 @@ func _hand_changes(before: Array[Dictionary], played: Dictionary) -> String:
 	return "" if parts.is_empty() else ". Votre main : %s." % ", ".join(parts)
 
 
-func _do_pass(side: int, forced := false) -> void:
+func _do_pass(side: int) -> void:
 	if busy():
 		return
 	var before := _snapshot()
-	if not game.pass_round(side, forced):
+	if not game.pass_round(side):
 		return
 	journal.append("Vous passez." if side == ME else "L'adversaire passe.")
 	_unselect()
@@ -329,30 +325,7 @@ func _do_pass(side: int, forced := false) -> void:
 	_close_round(_show_changes(before))
 
 
-## Réponse à Pinocchio.
-func _do_guess(side: int, value: int) -> void:
-	if busy() or game.guess.is_empty():
-		return
-	var uid: int = game.guess.uid
-	var before := _snapshot()
-	if not game.guess_force(side, value):
-		return
-	var found := game._find(uid)
-	var caught: bool = not found.is_empty() and game.power_of(found.side, found.unit) == 0
-	journal.append("Pinocchio : %d deviné, %s" % [value, "démasqué !" if caught else "raté."])
-	_unselect()
-	_after_action()
-	show_combat()
-	_show_changes(before)
-	sound.play("malus" if caught else "bonus")
-	fx.pop("Démasqué !" if caught else "Raté !", Vector2(520, 260), 54)
-	_close_round(true)
-
-
 func _foe_plays() -> void:
-	if not game.guess.is_empty():
-		_do_guess(FOE, ai.choose_guess(game))
-		return
 	var action := ai.choose_action(game)
 	if action.has("pass"):
 		_do_pass(FOE)
@@ -376,7 +349,7 @@ func next_round() -> void:
 
 ## Une carte que l'adversaire cache au joueur.
 func _masked(side: int, unit: Dictionary) -> bool:
-	return side == FOE and (unit.has("hidden") or unit.has("secret"))
+	return side == FOE and unit.has("hidden")
 
 
 ## Les cartes en jeu et leur Force, pour montrer ensuite ce qui a changé.
@@ -397,9 +370,9 @@ func _status(unit: Dictionary) -> String:
 		return "Sans bonus"
 	if unit.has("safe"):
 		return "Intouchable"
-	if unit.has("hidden") or unit.has("secret"):
+	if unit.has("hidden"):
 		return "Cachée"
-	if unit.has("guard") and not game._find(unit.guard).is_empty():
+	if game.is_guarded(unit):
 		return "Protégée"
 	return ""
 
@@ -458,7 +431,7 @@ func _animate_play(side: int, index: int, row: int, before: Array[Dictionary], c
 	var at := FLIGHT
 	touched = touched or not gone.is_empty() or not turned.is_empty()
 	var played := game._find(last_uid)
-	if touched and CLOSE_UPS.has(card.id) and not (not played.is_empty() and played.unit.has("muted")) and (card.id != "jekyll" or card.has("kept")):
+	if touched and CLOSE_UPS.has(card.id) and not (not played.is_empty() and played.unit.has("muted")):
 		_later(at, func() -> void:
 			sound.play("capacite")
 			fx.close_up(card.id, CLOSE_UPS[card.id][0], CLOSE_UPS[card.id][1], CLOSE_UP))
@@ -711,7 +684,7 @@ func show_rules() -> void:
 	_portrait("arthur", Rect2(890, 150, 440, 587))
 	_label("Comment jouer", Vector2(60, 28), 48)
 	_panel(Rect2(60, 90, 850, 540))
-	_label(RULES, Vector2(82, 102), 14, Style.INK, 810)
+	_label(RULES, Vector2(82, 104), 16, Style.INK, 810).add_theme_constant_override("line_spacing", -2)
 	_button("Retour", Rect2(72, 648, 220, 56), show_menu, true)
 
 
@@ -760,26 +733,13 @@ func _apply_sound() -> void:
 	sound.set_volumes(progress.music, progress.effects, progress.muted)
 
 
-## Les 20 héros d'un deck, sur deux rangées, et la fiche de celui que la souris survole.
+## Les 20 héros d'un deck, chacun avec ses effets.
 func _deck_grid(deck: String, top: float) -> Array[CardView]:
 	var views: Array[CardView] = []
 	var ids := CardDB.deck_cards(deck)
-	_panel(Rect2(44, top + 344, 1192, 92))
-	var sheet_title := _label("", Vector2(66, top + 350), 26, Style.INK, 330)
-	var sheet_family := _label("", Vector2(66, top + 390), 15, Style.INK, 330)
-	var sheet_buff := _label("Passez la souris sur un héros pour lire ses effets.", Vector2(400, top + 358), 18, Color("0f7a43"), 810)
-	var sheet_debuff := _label("", Vector2(400, top + 392), 18, Color("b3124a"), 810)
 	for i in ids.size():
-		var card := CardView.create(ids[i], false, 0.78)
-		card.brief = true
-		card.tooltip_text = ""
-		card.position = Vector2(44 + (i % 10) * 119.6, top + (i / 10) * 172)
-		card.mouse_entered.connect(func() -> void:
-			var data := CardDB.get_card(card.id)
-			sheet_title.text = data.name
-			sheet_family.text = "%s. Force %d, coûte %d." % [CardDB.FAMILIES[data.family], data.power, data.cost]
-			sheet_buff.text = "Bonus : " + data.buff
-			sheet_debuff.text = "Malus : " + data.debuff)
+		var card := CardView.create_wide(ids[i], Vector2(238, 121))
+		card.position = Vector2(25 + (i % 5) * 248, top + (i / 5) * 130)
 		screen.add_child(card)
 		views.append(card)
 	return views
@@ -795,12 +755,12 @@ func show_decks() -> void:
 		var tab := _button(CardDB.DECKS[ids[i]].name, Rect2(880 + i * 182, 22, 170, 48), _open_deck.bind(ids[i]))
 		if ids[i] == shown_deck:
 			_mark_chosen(tab)
-	_deck_grid(shown_deck, 134)
-	_button("Jouer", Rect2(1012, 626, 224, 62), start_match.bind(timed), true)
-	_button("Menu", Rect2(832, 632, 156, 50), show_menu)
-	_label(CardDB.DECKS[shown_deck].side, Vector2(44, 590), 22)
-	_label("Votre camp est tiré au sort au début de chaque match.\nMatchs gagnés : %d sur %d" % [progress.won, progress.played],
-		Vector2(44, 636), 16)
+	_deck_grid(shown_deck, 124)
+	_button("Jouer", Rect2(1030, 652, 224, 54), start_match.bind(timed), true)
+	_button("Menu", Rect2(856, 654, 150, 50), show_menu)
+	_label(CardDB.DECKS[shown_deck].side, Vector2(30, 644), 22)
+	_label("Votre camp est tiré au sort au début de chaque match. Matchs gagnés : %d sur %d" % [progress.won, progress.played],
+		Vector2(30, 682), 16)
 
 
 func _mark_chosen(choice: Button) -> void:
@@ -819,7 +779,7 @@ func show_ban(entering := false, just_banned := "") -> void:
 	_new_screen(Backdrop.create(Backdrop.Mode.ONE, deck, 104))
 	ink = Style.text_on(deck)
 	_label("Éliminez 2 cartes de %s" % _deck_name(deck), Vector2(44, 14), 48, Color.WHITE)
-	var views := _deck_grid(deck, 138)
+	var views := _deck_grid(deck, 124)
 	for i in views.size():
 		var card := views[i]
 		card.selected = card.id in bans
@@ -836,11 +796,11 @@ func show_ban(entering := false, just_banned := "") -> void:
 			var slam := create_tween()
 			slam.tween_property(card, "stamp_scale", 1.0, 0.18).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
 			slam.tween_callback(fx.burst.bind(card.position + card.size / 2, 22, [Style.SUN, Color.WHITE, Style.accent(deck)], 480))
-			slam.tween_property(card, "scale", Vector2.ONE * 0.94, 0.04)
+			slam.tween_property(card, "scale", Vector2.ONE * 0.96, 0.04)
 			slam.tween_property(card, "scale", Vector2.ONE, 0.2)
-	_label("Vous jouez %s" % _deck_name(game.players[ME].deck_id), Vector2(44, 596), 32)
-	_label("Cartes éliminées : %d sur %d. L'adversaire fait de même avec votre deck." % [bans.size(), CardDB.MAX_BANS], Vector2(44, 652), 17)
-	_button("Valider", Rect2(1000, 622, 236, 66), confirm_bans, true)
+	_label("Vous jouez %s" % _deck_name(game.players[ME].deck_id), Vector2(30, 640), 26)
+	_label("Cartes éliminées : %d sur %d. L'adversaire fait de même avec votre deck." % [bans.size(), CardDB.MAX_BANS], Vector2(30, 680), 17)
+	_button("Valider", Rect2(1018, 650, 236, 56), confirm_bans, true)
 	_side_controls()
 
 
@@ -855,8 +815,8 @@ func show_buy(entering := false) -> void:
 		Vector2(34, 96), 15)
 
 	for i in p.offer.size():
-		var card := CardView.create(p.offer[i], false, 0.94)
-		card.position = Vector2(32 + i * 154, 146)
+		var card := CardView.create_wide(p.offer[i], Vector2(295, 156))
+		card.position = Vector2(34 + (i % 4) * 306, 126 + (i / 4) * 167)
 		card.selected = i in picks
 		card.disabled = not card.selected and not game.can_buy(ME, picks + [i])
 		card.clicked.connect(toggle_pick.bind(i))
@@ -864,36 +824,34 @@ func show_buy(entering := false) -> void:
 		if entering:
 			_slide(card, Vector2(0, -360), 0.35, i * 0.03)
 
-	_label("Votre main", Vector2(34, 344), 26)
+	_label("Votre main", Vector2(34, 456), 26)
 	for slot in MatchState.HAND_SIZE:
 		var held := {"id": CardDB.RECRUIT}
 		var origin := "Gratuite"
 		if slot < p.kept.size():
 			held = p.kept[slot]
-			origin = "Bloquée" if held.has("blocked") else "Gardée"
+			origin = "Gardée"
 		elif slot - p.kept.size() < picks.size():
 			held = {"id": p.offer[picks[slot - p.kept.size()]]}
 			origin = "Achetée"
-		var card := CardView.create(held, false, 0.94)
-		card.show_cost = false
-		card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		card.position = Vector2(32 + slot * 154, 388)
+		var card := CardView.create(held, true, 1.0, Vector2(134, 88))
+		card.position = Vector2(42 + slot * 154, 500)
 		screen.add_child(card)
 		if entering:
 			_slide(card, Vector2(0, 360), 0.35, slot * 0.03)
 		elif slot == p.kept.size() + picks.size() - 1 and slot >= p.kept.size():
 			card.scale = Vector2.ONE * 1.15
 			create_tween().tween_property(card, "scale", Vector2.ONE, 0.25).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
-		var tag := _label(origin, Vector2(card.position.x, 588), 15)
+		var tag := _label(origin, Vector2(card.position.x - 6, 594), 15)
 		tag.size.x = card.size.x
 		tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
-	_panel(Rect2(976, 388, 272, 192))
-	_label("Dépense", Vector2(998, 404), 17, Style.INK)
-	_label(str(cost), Vector2(1168, 390), 38, Style.INK)
-	_label("Reste", Vector2(998, 450), 17, Style.INK)
-	_label(str(p.embers - cost), Vector2(1168, 436), 38, Style.INK)
-	_label("Le reste est conservé pour la manche suivante.", Vector2(998, 504), 15, Style.INK, 232)
+	_panel(Rect2(976, 470, 272, 134))
+	_label("Dépense", Vector2(998, 482), 17, Style.INK)
+	_label(str(cost), Vector2(1168, 468), 38, Style.INK)
+	_label("Reste", Vector2(998, 522), 17, Style.INK)
+	_label(str(p.embers - cost), Vector2(1168, 508), 38, Style.INK)
+	_label("Le reste est gardé pour la suite.", Vector2(998, 566), 14, Style.INK)
 	_button("Valider l'achat", Rect2(982, 622, 256, 66), confirm_purchase, true)
 	_bar(ME, Vector2(34, 640), _kept_text(ME), ink)
 	_side_controls()
@@ -930,8 +888,7 @@ func show_combat(entering := false) -> void:
 	ink = Style.text_on(mine)
 	fx.duel = true
 	fx.set_score(game.score(ME), game.score(FOE, ME))
-	var guessing := game.phase == MatchState.Phase.COMBAT and game.turn == ME and not game.guess.is_empty()
-	var my_turn := game.phase == MatchState.Phase.COMBAT and game.turn == ME and not guessing
+	var my_turn := game.phase == MatchState.Phase.COMBAT and game.turn == ME
 	var kind := _choice_kind() if chosen_row >= 0 else ""
 	var foe_face := _portrait(Style.LEADERS[theirs], Rect2(986, 4, 330, 246), Rect2(0, 150, 900, 671))
 	var my_face := _portrait(Style.LEADERS[mine], Rect2(940, 262, 370, 470), Rect2(0, 90, 900, 1110))
@@ -957,12 +914,10 @@ func show_combat(entering := false) -> void:
 				card.masked = _masked(side, unit)
 				card.power = 0 if card.masked else game.power_of(side, unit)
 				card.status = _status(unit)
-				if card.masked:
-					card.tooltip_text = "Carte cachée"
-				elif card.status != "":
-					card.tooltip_text += "\n" + card.status
+				card.tooltip_text = "Carte cachée" if card.masked else ""
+				_read_on_hover(card, "En jeu")
 				card.highlighted = unit.uid == last_uid and kind == ""
-				if kind in ["enemy", "ally", "any"] and unit.uid in choices:
+				if kind in ["enemy", "ally"] and unit.uid in choices:
 					card.targetable = true
 					card.mouse_filter = Control.MOUSE_FILTER_STOP
 					card.clicked.connect(answer.bind(unit.uid))
@@ -975,16 +930,14 @@ func show_combat(entering := false) -> void:
 	for i in hand.size():
 		var card := CardView.create(hand[i], false, 0.97)
 		card.show_cost = false
+		card.tooltip_text = ""
+		_read_on_hover(card, "Dans votre main")
 		card.position = Vector2(36 + i * HAND_STEP, 519)
 		card.selected = i == selected
 		card.disabled = not my_turn or not game.can_play(ME, i)
 		if kind != "":
-			card.disabled = i != selected and not (kind == "hand" and i in choices)
-		if hand[i].has("blocked"):
-			card.note = "Bloqué"
-		elif not MatchState.is_ready(hand[i]):
-			card.note = "À garder"
-		elif hand[i].has("seen"):
+			card.disabled = i != selected
+		if hand[i].has("seen"):
 			card.note = "Vue"
 		card.clicked.connect(select_card.bind(i))
 		screen.add_child(card)
@@ -997,18 +950,19 @@ func show_combat(entering := false) -> void:
 
 	var hint := journal[-1] if not journal.is_empty() else ""
 	if my_turn:
-		hint = "Choisissez une carte, ou passez." if game.can_pass(ME) else "Merlin vous oblige à jouer une carte."
+		hint = "Choisissez une carte, ou passez."
 		if kind != "":
-			hint = "" if kind in ["number", "mode", "discard"] else ASK[kind]
+			hint = "" if kind in ["mode", "discard"] else ASK[kind]
 		elif selected >= 0:
 			hint = "Cliquez sur une ligne jaune."
 	var foe_seen := game.players[FOE].hand.filter(func(c: Dictionary) -> bool: return c.has("seen") and not game.players[FOE].passed)
 	for i in mini(3, foe_seen.size()):
 		var chip := CardView.create(foe_seen[i], true)
-		chip.scale = Vector2.ONE * 0.44
+		chip.scale = Vector2.ONE * 0.37
 		chip.pivot_offset = Vector2.ZERO
 		chip.position = Vector2(634 + i * 42, 14)
-		chip.tooltip_text = "Dans la main adverse : " + chip.tooltip_text
+		chip.tooltip_text = ""
+		_read_on_hover(chip, "Dans la main adverse")
 		screen.add_child(chip)
 	var room := 374.0 - (42.0 * mini(3, foe_seen.size()) + 76 if not foe_seen.is_empty() else 0.0)
 	if game.players[FOE].passed:
@@ -1025,24 +979,50 @@ func show_combat(entering := false) -> void:
 	var pass_button := _button("Passer", Rect2(1002, 624, 244, 66), _do_pass.bind(ME), true)
 	pass_button.disabled = not my_turn or not game.can_pass(ME)
 	pass_button.tooltip_text = "Vos 3 meilleures cartes non jouées\nseront gardées, sauf les Recrues."
+	sheet = CardSheet.new()
+	sheet.position = Vector2(968, 424)
+	sheet.size = Vector2(296, 188)
+	screen.add_child(sheet)
+	sheet_rest = _rest_sheet
+	sheet_rest.call()
 	_side_controls()
-	if guessing:
-		_ask_number("Pinocchio cache sa Force. Laquelle ?", func(value: int) -> void: _do_guess(ME, value))
-	elif kind == "number":
-		_ask_number(ASK.number, answer)
-	elif kind == "mode":
+	if kind == "mode":
 		_question(ASK.mode, 150)
 		_button("+3 Force", Rect2(230, 124, 220, 58), answer.bind(0), true)
-		_button("Retour en main (-2)", Rect2(480, 124, 260, 58), answer.bind(1), true)
+		_button("Piocher 1 carte", Rect2(480, 124, 260, 58), answer.bind(1), true)
 	elif kind == "discard":
-		_question(ASK.discard, 174 if choices.size() <= 10 else 290)
-		fx.duel = choices.size() <= 10  # la fenêtre recouvre la ligne de combat
+		var lines := ceili(choices.size() / 6.0)
+		_question(ASK.discard, 58 + lines * 88)
+		fx.duel = lines == 1  # sinon la fenêtre recouvre la ligne de combat
 		for i in choices:
-			var card := CardView.create(game.players[ME].discard[i], false, 0.53)
-			card.brief = true
-			card.position = Vector2(66 + (i % 10) * 84, 104 + (i / 10) * 114)
+			var card := CardView.create(game.players[ME].discard[i], true)
+			card.targetable = true
+			card.mouse_filter = Control.MOUSE_FILTER_STOP
+			card.position = Vector2(76 + (i % 6) * 138, 106 + (i / 6) * 88)
 			card.clicked.connect(answer.bind(i))
+			card.tooltip_text = ""
+			_read_on_hover(card, "Dans votre défausse")
 			screen.add_child(card)
+
+
+## La fiche montre la carte survolée, puis revient à la carte choisie ou à la dernière jouée.
+func _read_on_hover(card: CardView, reason: String) -> void:
+	card.mouse_entered.connect(func() -> void:
+		if not card.masked:
+			sheet.display(card.id, card.title, card.power, card.status, reason))
+	card.mouse_exited.connect(func() -> void: sheet_rest.call())
+
+
+func _rest_sheet() -> void:
+	if selected >= 0:
+		var card: Dictionary = game.players[ME].hand[selected]
+		sheet.display(card.id, CardDB.title(card), CardDB.force(card), "", "Carte choisie")
+		return
+	for shown in unit_views:
+		if shown.unit.uid == last_uid and not shown.view.masked:
+			sheet.display(shown.view.id, shown.view.title, shown.view.power, shown.view.status, "Dernière carte jouée")
+			return
+	sheet.display("", "", 0, "", "")
 
 
 ## Fenêtre posée sur les lignes adverses, sous laquelle on répond à une question.
@@ -1050,13 +1030,6 @@ func _question(text: String, height: float) -> void:
 	var panel := _panel(Rect2(40, 58, 884, height))
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	_label(text, Vector2(66, 62), 26, Style.INK)
-
-
-func _ask_number(text: String, action: Callable) -> void:
-	_question(text, 150)
-	for value in range(3, 9):
-		_button(str(value), Rect2(130 + (value - 3) * 118, 106, 96, 54), action.bind(value), true)
-	_label("Si la Force est devinée, Pinocchio tombe à 0.", Vector2(66, 172), 15, Style.INK)
 
 
 ## Le total d'un camp, qui compte jusqu'à sa nouvelle valeur.

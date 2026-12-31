@@ -16,6 +16,12 @@ godot --headless -s res://tests/idle_match.gd  # les chronos terminent un match 
 godot -s res://tests/ui_smoke.gd               # un match entier à la souris dans l'interface
 ```
 
+Après avoir changé le texte d'une carte, vérifier qu'il tient partout (avec un dossier, dessine aussi toutes les cartes) :
+
+```sh
+godot -s res://tests/cards_gallery.gd -- [dossier]
+```
+
 Mesurer l'équilibre entre les deux decks : 500 matchs au niveau Difficile (2), avec l'effet de chaque carte (`detail`) :
 
 ```sh
@@ -41,7 +47,7 @@ lancement, macOS la bloque. Il faut alors l'autoriser dans Réglages Système > 
 
 - `scripts/core/` : règles, cartes et adversaire, sans affichage. Équilibrer une carte : `card_db.gd`. Équilibrer
   l'économie et les chronos : constantes de `match_state.gd`.
-- Ajouter ou changer un effet : le texte est dans `card_db.gd`, la règle dans `match_state.gd` (`_arrive` pour un effet
+- Ajouter ou changer un effet : le texte et le type (`buff` ou `debuff`) sont dans `card_db.gd`, la règle dans `match_state.gd` (`_arrive` pour un effet
   à l'arrivée, `power_of` pour un effet permanent), l'intérêt pour l'ordinateur dans `ai_player.gd`.
 - `scripts/core/progress.gd` : niveau choisi, résultats et volumes, conservés d'un match à l'autre.
 - `scripts/ui/` : écrans et animations. La charte (couleurs, polices, décors) est dans `style.gd`, les effets dans `fx.gd`.
