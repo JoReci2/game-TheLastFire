@@ -1,7 +1,7 @@
 # TheLastFire
 
 Jeu de cartes 1v1 inspiré du Gwent, avec une économie entre les manches inspirée de Counter-Strike et Valorant.
-Deux decks de 14 cartes, l'Alliance (gentils) et l'Ombre (méchants). Le camp est tiré au sort, puis chaque joueur retire jusqu'à 2 cartes du deck adverse. Toutes les cartes sont disponibles dès le départ. Le jeu se joue sur Mac contre l'ordinateur.
+40 héros de légende (livres anciens, contes et mythologies) en deux decks de 20 cartes : l'Alliance (gentils) et l'Ombre (méchants). Le camp est tiré au sort, puis chaque joueur retire jusqu'à 2 cartes du deck adverse. Toutes les cartes sont disponibles dès le départ. Le jeu se joue sur Mac contre l'ordinateur.
 
 ## Lancer le jeu
 
@@ -16,11 +16,10 @@ godot --headless -s res://tests/idle_match.gd  # les chronos terminent un match 
 godot -s res://tests/ui_smoke.gd               # un match entier à la souris dans l'interface
 ```
 
-Mesurer l'équilibre entre les deux decks : 1000 matchs au niveau Difficile (2), avec les éliminations choisies par
-l'ordinateur, tirées au sort (`hasard`) ou détaillées carte par carte (`detail`) :
+Mesurer l'équilibre entre les deux decks : 500 matchs au niveau Difficile (2), avec l'effet de chaque carte (`detail`) :
 
 ```sh
-godot --headless -s res://tests/balance.gd -- 1000 2 detail
+godot --headless -s res://tests/balance.gd -- 500 2 detail
 ```
 
 Mesurer la difficulté : 600 matchs d'un joueur occasionnel simulé contre le niveau Facile (0), avec l'Alliance :
@@ -42,11 +41,13 @@ lancement, macOS la bloque. Il faut alors l'autoriser dans Réglages Système > 
 
 - `scripts/core/` : règles, cartes et adversaire, sans affichage. Équilibrer une carte : `card_db.gd`. Équilibrer
   l'économie et les chronos : constantes de `match_state.gd`.
+- Ajouter ou changer un effet : le texte est dans `card_db.gd`, la règle dans `match_state.gd` (`_arrive` pour un effet
+  à l'arrivée, `power_of` pour un effet permanent), l'intérêt pour l'ordinateur dans `ai_player.gd`.
 - `scripts/core/progress.gd` : niveau choisi et résultats, conservés d'un match à l'autre.
 - `scripts/ui/` : écrans et animations. La charte (couleurs, polices, décors) est dans `style.gd`, les effets dans `fx.gd`.
   Les règles avancent tout de suite ; `main.gd` joue ensuite l'animation, puis redessine l'écran.
 - `assets/` : images des cartes et des personnages, polices sous licence libre OFL.
-- `art/personnages/` : source des personnages, dessinés en SVG. Après une modification, relancer
+- `art/personnages/` : source des personnages, dessinés en SVG (`heros.js` : les héros, `persos.js` : le dessin commun). Après une modification, relancer
   `node art/personnages/rendre.cjs [cartes]` (avec Playwright) pour refaire les images.
 
 ## Charte graphique

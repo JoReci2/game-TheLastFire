@@ -115,7 +115,7 @@ func _keep(node: Control) -> void:
 	add_child(node)
 
 
-## Un mot qui claque puis s'envole : « Détruite », « +3 », « Passe ».
+## Un mot qui claque puis s'envole : « Éliminée », « +3 », « Passe ».
 func pop(text: String, center: Vector2, font_size := 40, color := Style.SUN, seconds := 0.9) -> void:
 	var l := outlined(text, font_size, color, Style.INK, Style.TITLE)
 	l.size = Vector2(500, font_size * 1.6)
@@ -149,8 +149,9 @@ static func outlined(text: String, font_size: int, color: Color, edge: Color, fo
 
 
 ## La carte jouée vole de la main jusqu'à sa place sur la ligne.
-func fly(id: String, from: Vector2, to: Vector2, seconds: float) -> void:
-	var card := CardView.create(id)
+func fly(played: Dictionary, masked: bool, from: Vector2, to: Vector2, seconds: float) -> void:
+	var card := CardView.create(played)
+	card.masked = masked
 	card.show_cost = false
 	card.position = from - card.size / 2
 	_keep(card)
@@ -183,13 +184,13 @@ func fling(unit: CardView) -> void:
 	t.parallel().tween_property(ghost, "modulate:a", 0.0, 0.28)
 	t.tween_callback(ghost.queue_free)
 	burst(at + ghost.size / 2, 40, [Color.WHITE, Style.SUN, Style.ROSE, Style.SKY], 600)
-	pop("Détruite", at + ghost.size / 2 + Vector2(60, -14), 50)
+	pop("Éliminée", at + ghost.size / 2 + Vector2(60, -14), 50)
 
 
 ## Plan rapproché sur le personnage dont la capacité détruit ou retourne une unité.
 func close_up(id: String, title: String, japanese: String, seconds: float) -> void:
 	var cut := CloseUp.new()
-	cut.deck = Style.deck_of(id)
+	cut.deck = CardDB.deck_of(id)
 	cut.size = size
 	cut.texture = Style.portrait(id)
 	_keep(cut)

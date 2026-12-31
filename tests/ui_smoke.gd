@@ -1,6 +1,6 @@
 extends SceneTree
 ## Joue un match entier à la souris dans la vraie interface.
-## godot -s res://tests/ui_smoke.gd -- [dossier de captures] [vite]
+## godot -s res://tests/ui_smoke.gd -- [dossier de captures] [vite] [graine]
 ## « vite » ne dessine que les images capturées. À lancer avec --fixed-fps 60, car les images non dessinées
 ## passent très vite. À retirer si le jeu utilise un jour des particules calculées par la carte graphique.
 
@@ -13,7 +13,7 @@ func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	shots = args[0] if args.size() > 0 else ""
 	RenderingServer.render_loop_enabled = "vite" not in args
-	seed(4)
+	seed(int(args[2]) if args.size() > 2 else 4)
 	main = load("res://scenes/main.tscn").instantiate()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_ui.json"))
 	main.progress = Progress.new("user://test_ui.json")
@@ -64,6 +64,18 @@ func press(text: String) -> void:
 	await click(buttons[0])
 
 
+## Répond à la question posée par la carte choisie.
+func answer_choice() -> void:
+	var kind: String = main._choice_kind()
+	await shot("4_choix_" + kind)
+	match kind:
+		"mode": await press("+3 Force")
+		"number": await press("7")
+		"hand": await click(main.hand_views[main.choices[0]])
+		"discard": await click(find(CardView, func(c: CardView) -> bool: return c.brief)[0])
+		_: await click(find(CardView, func(c: CardView) -> bool: return c.targetable)[0])
+
+
 func run() -> void:
 	await wait(10)
 	await press("Normal")
@@ -100,11 +112,11 @@ func run() -> void:
 	main.show_menu()
 	await press("Jouer contre l'ordinateur")
 	var foe_cards := CardDB.deck_cards(main.game.players[1].deck_id)
-	for i in [9, 2, 2, 5]:  # la 3e carte est choisie, retirée puis remplacée
+	for i in [9, 2, 2, 15]:  # la 3e carte est choisie, retirée puis remplacée
 		await click(find(CardView, func(_c: CardView) -> bool: return true)[i])
 	await shot("3_elimination")
 	await press("Valider")
-	if main.game.players[1].removed != ([foe_cards[9], foe_cards[5]] as Array[String]) or main.game.players[0].removed.size() != 2:
+	if main.game.players[1].removed != ([foe_cards[9], foe_cards[15]] as Array[String]) or main.game.players[0].removed.size() != 2:
 		printerr("Élimination incorrecte : ", main.game.players[1].removed, main.game.players[0].removed)
 		quit(1)
 		return
@@ -125,6 +137,7 @@ func run() -> void:
 					await click(cards.back())
 				await shot("3_achat_manche_%d" % main.game.round_number)
 				await press("Valider l'achat")
+				await wait(45)  # les cartes glissent encore vers leur place
 			MatchState.Phase.COMBAT:
 				if main.game.turn != 0:
 					await wait(1)
@@ -132,10 +145,18 @@ func run() -> void:
 				if main.game.players[1].passed and main.game.score(0) > main.game.score(1):
 					await press("Passer")
 					continue
+				if not main.game.guess.is_empty():
+					await shot("4_devine")
+					await press(str(3 + steps % 6))
+					continue
 				var hand := find(CardView, func(c: CardView) -> bool: return not c.compact and not c.disabled)
-				var before: int = main.game.players[0].hand.size()
-				await click(hand[0])
-				if before == 3:
+				if hand.is_empty():
+					await press("Passer")
+					continue
+				var before: int = main.game._next_uid
+				if main.selected < 0:
+					await click(hand[steps % hand.size()])
+				if main.game.players[0].hand.size() == 3:
 					await shot("4_combat")
 				var rows := find(RowView, func(r: RowView) -> bool: return r.target)
 				if rows.is_empty():
@@ -143,8 +164,10 @@ func run() -> void:
 					quit(1)
 					return
 				await click(rows[steps % rows.size()])
-				if main.game.phase == MatchState.Phase.COMBAT and main.game.players[0].hand.size() != before - 1:
-					printerr("La carte n'a pas été jouée")
+				if main.chosen_row >= 0:
+					await answer_choice()
+				if main.game.phase == MatchState.Phase.COMBAT and main.game._next_uid == before:
+					printerr("La carte n'a pas été jouée : ", main.selected, main.choices)
 					quit(1)
 					return
 			MatchState.Phase.RESULT:
