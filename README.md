@@ -43,10 +43,12 @@ lancement, macOS la bloque. Il faut alors l'autoriser dans Réglages Système > 
   l'économie et les chronos : constantes de `match_state.gd`.
 - Ajouter ou changer un effet : le texte est dans `card_db.gd`, la règle dans `match_state.gd` (`_arrive` pour un effet
   à l'arrivée, `power_of` pour un effet permanent), l'intérêt pour l'ordinateur dans `ai_player.gd`.
-- `scripts/core/progress.gd` : niveau choisi et résultats, conservés d'un match à l'autre.
+- `scripts/core/progress.gd` : niveau choisi, résultats et volumes, conservés d'un match à l'autre.
 - `scripts/ui/` : écrans et animations. La charte (couleurs, polices, décors) est dans `style.gd`, les effets dans `fx.gd`.
   Les règles avancent tout de suite ; `main.gd` joue ensuite l'animation, puis redessine l'écran.
 - `assets/` : images des cartes et des personnages, polices sous licence libre OFL.
+- `scripts/ui/sound.gd` : bruitages et musique. Les sons de `assets/sons/` sont calculés par `python3 art/sons/composer.py [noms]`
+  (avec numpy et ffmpeg), donc sans licence à suivre.
 - `art/personnages/` : source des personnages, dessinés en SVG (`heros.js` : les héros, `persos.js` : le dessin commun). Après une modification, relancer
   `node art/personnages/rendre.cjs [cartes]` (avec Playwright) pour refaire les images.
 

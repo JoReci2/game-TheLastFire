@@ -7,6 +7,7 @@ extends SceneTree
 var main: Control
 var shots := ""
 var taken := {}
+var heard := {}  ## bruitages entendus pendant le match
 
 
 func _initialize() -> void:
@@ -24,6 +25,8 @@ func _initialize() -> void:
 func wait(frames := 3) -> void:
 	for i in frames:
 		await process_frame
+		if main.sound:
+			heard[main.sound.last_effect] = true
 
 
 func shot(label: String) -> void:
@@ -97,6 +100,17 @@ func run() -> void:
 		printerr("Le camp ne doit pas se choisir")
 		quit(1)
 		return
+	await press("Son")
+	for i in 4:
+		await press("+")
+	await shot("2_son")
+	await press("Couper le son")
+	if main.progress.music != 10 or not AudioServer.is_bus_mute(AudioServer.get_bus_index(Sound.MUSIC)):
+		printerr("Réglage du son incorrect : ", main.progress.music)
+		quit(1)
+		return
+	await press("Remettre le son")
+	await press("Retour")
 	var drawn := {}
 	for i in 30:
 		main.start_match(true)
@@ -118,6 +132,10 @@ func run() -> void:
 	await press("Valider")
 	if main.game.players[1].removed != ([foe_cards[9], foe_cards[15]] as Array[String]) or main.game.players[0].removed.size() != 2:
 		printerr("Élimination incorrecte : ", main.game.players[1].removed, main.game.players[0].removed)
+		quit(1)
+		return
+	if main.sound.playing != main.game.players[0].deck_id or not main.sound._music[main.sound.playing].playing:
+		printerr("La musique ne suit pas le camp : ", main.sound.playing)
 		quit(1)
 		return
 	Engine.time_scale = 4.0
@@ -183,6 +201,12 @@ func run() -> void:
 	await wait(40)
 	await shot("6_fin")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_ui.json"))
+	print("Bruitages entendus : ", heard.keys())
+	for id: String in ["clic", "choix", "achat", "tampon", "vol", "pose", "passe"]:
+		if not heard.has(id):
+			printerr("Bruitage jamais joué : ", id)
+			quit(1)
+			return
 	var ok: bool = main.game.phase == MatchState.Phase.OVER
 	print("Interface : match %s en %d manches" % ["terminé" if ok else "BLOQUÉ", main.game.round_number])
 	quit(0 if ok else 1)
