@@ -3,14 +3,15 @@ extends RefCounted
 ## Adversaire automatique. Il ne consulte jamais la main ni les achats de l'humain :
 ## seulement le plateau, le nombre de cartes et les braises dépensées, qui sont publics.
 
-enum Level { EASY, NORMAL, HARD }
+enum Level { EASY, NORMAL, HARD, LEGEND }
 
 ## budget : part des braises qu'il ose dépenser. noise : imprécision de ses achats.
-## mistakes : fréquence des coups joués sans réfléchir. Il ne triche à aucun niveau.
+## mistakes : fréquence des coups joués sans réfléchir. sharp : connaît la vraie valeur des cartes. Il ne triche à aucun niveau.
 const LEVELS := {
-	Level.EASY: {"name": "Facile", "budget": 0.45, "noise": 8.0, "mistakes": 0.45},
-	Level.NORMAL: {"name": "Normal", "budget": 0.6, "noise": 6.0, "mistakes": 0.32},
+	Level.EASY: {"name": "Facile", "budget": 0.65, "noise": 20.0, "mistakes": 0.88},
+	Level.NORMAL: {"name": "Normal", "budget": 0.8, "noise": 12.0, "mistakes": 0.6},
 	Level.HARD: {"name": "Difficile", "budget": 1.0, "noise": 1.0, "mistakes": 0.12},
+	Level.LEGEND: {"name": "Légende", "budget": 1.0, "noise": 1.0, "mistakes": 0.0, "sharp": true},
 }
 
 ## Les styles changent ses goûts, pas son habileté. budget : part de ses braises hors manche décisive. front, back : attrait
@@ -40,8 +41,8 @@ func _init(player: int, seed_value: int = -1, difficulty: Level = Level.HARD, ma
 
 
 ## Ce que perd un camp privé de cette carte, d'après des matchs simulés : 8 pour la plus précieuse, 2 pour les autres.
-const THREATS := {"golem": 8, "lupin": 7, "merlin": 6, "quasimodo": 5, "hercule": 5, "monte_cristo": 4, "chaperon": 4, "cyrano": 4,
-	"anubis": 6, "loki": 6, "invisible": 6, "carmilla": 6, "cthulhu": 6, "fantome": 5, "dracula": 5, "moriarty": 4, "jekyll": 4, "creature": 4}
+const THREATS := {"golem": 7, "lupin": 6, "merlin": 6, "quasimodo": 5, "hercule": 5, "monte_cristo": 4, "chaperon": 4, "cyrano": 4,
+	"anubis": 6, "loki": 6, "invisible": 6, "carmilla": 6, "cthulhu": 8, "fantome": 5, "dracula": 5, "moriarty": 4, "jekyll": 4, "creature": 4}
 ## Part de hasard à tous les niveaux, pour ne pas retirer toujours les mêmes cartes.
 const BAN_WHIM := 7.0
 
@@ -99,8 +100,13 @@ const VALUES := {
 	"baba_yaga": 6, "golem": 6, "wukong": 5, "mulan": 5, "meduse": 3, "hercule": 9, "loki": 8, "anubis": 6}
 
 
+## Corrections de VALUES d'après des matchs où chaque carte est retirée tour à tour. Réservées au niveau Légende.
+const SHARP_VALUES := {"lupin": 7, "golem": 8, "anubis": 8, "cthulhu": 9, "quasimodo": 5, "invisible": 4, "robin": 5, "arthur": 4,
+	"baba_yaga": 4, "jekyll": 2}
+
+
 func _buy_value(id: String) -> float:
-	return VALUES[id]
+	return SHARP_VALUES.get(id, VALUES[id]) if level.has("sharp") else VALUES[id]
 
 
 ## Force moyenne d'une carte que l'adversaire garde cachée.

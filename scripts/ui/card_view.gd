@@ -39,6 +39,8 @@ var stamp_scale := 1.0:
 	set(value):
 		stamp_scale = value
 		queue_redraw()
+var side_deck := ""       ## camp de son propriétaire, pour colorer une Recrue
+var key_hint := ""        ## touche qui choisit cette cible, au clavier
 var show_cost := true
 var zoom := 1.0
 var _hover := false
@@ -81,6 +83,12 @@ static func describe(card_id: String, name := "") -> String:
 	return text + ("\n%s (%s) : %s" % [card.skill, LABELS[card.kind].to_lower(), card.text] if card.kind != "" else "")
 
 
+## Aux couleurs de l'Ombre. Une Recrue prend celles de son propriétaire.
+func is_dark() -> bool:
+	var deck := CardDB.deck_of(id)
+	return (deck if deck != "" else side_deck) == CardDB.SHADOW
+
+
 func _ready() -> void:
 	mouse_entered.connect(func() -> void: _hover = true; queue_redraw())
 	mouse_exited.connect(func() -> void: _hover = false; queue_redraw())
@@ -108,7 +116,7 @@ func _draw() -> void:
 
 func _draw_card() -> void:
 	var card := CardDB.get_card(id)
-	var dark := CardDB.deck_of(id) == CardDB.SHADOW
+	var dark := is_dark()
 	var lift := 0.0
 	if selected and not stamped:
 		lift = -16.0
@@ -163,12 +171,12 @@ func _draw_card() -> void:
 
 
 func _draw_art(rect: Rect2, shade: Color) -> void:
-	Style.draw_logo(self, _art, CardDB.deck_of(id) == CardDB.SHADOW, rect, shade)
+	Style.draw_logo(self, _art, is_dark(), rect, shade)
 
 
 func _draw_wide() -> void:
 	var card := CardDB.get_card(id)
-	var dark := CardDB.deck_of(id) == CardDB.SHADOW
+	var dark := is_dark()
 	var big := size.y > 130
 	var edge := 4.0 if selected or (_hover and not disabled) else 2.0
 	var frame := Style.box(Style.SUN if edge > 2 else (Color("6b2f63") if dark else Style.PAPER), false, 10)
@@ -285,7 +293,7 @@ func _draw_back(rect: Rect2) -> void:
 
 func _draw_unit() -> void:
 	var card := CardDB.get_card(id)
-	var dark := CardDB.deck_of(id) == CardDB.SHADOW
+	var dark := is_dark()
 	var rect := Rect2(Vector2.ZERO, size)
 	var shape := Style.slanted(rect)
 	var thick := 6.0 if targetable and _hover else (4.0 if highlighted or targetable else 3.0)
@@ -318,6 +326,10 @@ func _draw_unit() -> void:
 		ink = Style.PAPER
 	Style.smooth(self, [Vector2(-slant + 4, size.y - 25), Vector2(34, size.y - 25), Vector2(38, size.y), Vector2(-slant, size.y)], tag)
 	draw_string(Style.TITLE, Vector2(-4, size.y - 4), str(power), HORIZONTAL_ALIGNMENT_CENTER, 39, 23, ink)
+	if key_hint != "":
+		draw_circle(Vector2(size.x / 2, -6), 15, Style.INK, true, -1.0, true)
+		draw_circle(Vector2(size.x / 2, -6), 13, Style.SUN, true, -1.0, true)
+		draw_string(Style.TITLE, Vector2(size.x / 2 - 15, 1), key_hint, HORIZONTAL_ALIGNMENT_CENTER, 30, 20, Style.INK)
 
 
 ## La flamme des braises, la monnaie du jeu.

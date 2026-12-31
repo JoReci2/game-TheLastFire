@@ -14,6 +14,8 @@ const HAND_SIZE := 6
 const OFFER_SIZE := 8
 const MAX_KEPT := 3
 const START_EMBERS := 8
+const START_BONUS := 2          ## braises de plus pour celui qui commence la manche 1, car l'autre répond à chacun de ses coups
+const CHEAP := 2                ## prix maximal d'un héros repris par Anubis
 const MAX_EMBERS := 30
 const WIN_INCOME := 12
 const LOSS_INCOME: Array[int] = [8, 10]
@@ -43,6 +45,9 @@ var first_passer := -1
 var attacker := 0              ## uid de la carte qui vient d'arriver à l'avant et peut attaquer, sinon 0
 var plays := 0                 ## cartes jouées dans la manche
 var last_result := {}
+var swings: Array[Dictionary] = []  ## coups de la manche : {"side", "id", "uid", "gap" (écart de Force gagné, attaque comprise)}
+var _move := {}                ## coup en cours, avec l'écart d'avant dans "gap"
+var _tracking := true          ## faux pour les copies de l'ordinateur, qui n'ont pas besoin de ce suivi
 var _next_uid := 1
 var rng := RandomNumberGenerator.new()
 
@@ -74,6 +79,7 @@ func copy_for(viewer: int, seed_value: int) -> MatchState:
 	m.boards = boards.duplicate(true)
 	for key: String in ["phase", "round_number", "turn", "starter", "first_passer", "attacker", "plays", "_next_uid"]:
 		m.set(key, get(key))
+	m._tracking = false
 	return m
 
 
@@ -110,8 +116,12 @@ func _start_buy() -> void:
 	first_passer = -1
 	attacker = 0
 	plays = 0
+	swings = []
+	if round_number == 1:
+		players[starter].embers += START_BONUS
 	for p in players:
 		p.hand = []
+		p.fallen = []
 		p.has_bought = false
 		p.passed = false
 		p.spent = 0
@@ -211,7 +221,8 @@ func options(player: int, hand_index: int, row: int) -> Array:
 				if _can_target(player, player, unit):
 					list.append(unit.uid)
 		"discard":
-			list = range(players[player].discard.size())
+			var pile := players[player].discard
+			list = range(pile.size()).filter(func(i: int) -> bool: return CardDB.cost(pile[i]) <= CHEAP)
 		"mode":
 			list = [0, 1]
 	return list
@@ -242,6 +253,8 @@ func play(player: int, hand_index: int, row: int, choice: Variant = null) -> boo
 	if possible.is_empty() != (choice == null) or (choice != null and choice not in possible):
 		return false
 	var p := players[player]
+	if _tracking:
+		_move = {"side": player, "id": p.hand[hand_index].id, "uid": _next_uid, "gap": score(player) - score(1 - player)}
 	var card: Dictionary = p.hand.pop_at(hand_index)
 	var unit := {"uid": _uid(), "id": card.id, "row": row}
 	for key: String in ["seen", "kept", "bonus"]:
@@ -387,7 +400,11 @@ func _arrive(player: int, unit: Dictionary, choice: Variant) -> void:
 		"lupin":
 			var hand := players[foe].hand
 			if not hand.is_empty():
-				var lost: Dictionary = hand.pop_at(rng.randi_range(0, hand.size() - 1))
+				var weakest := 0
+				for i in hand.size():
+					if CardDB.force(hand[i]) < CardDB.force(hand[weakest]):
+						weakest = i
+				var lost: Dictionary = hand.pop_at(weakest)
 				_to_discard(lost.id)
 		"carmilla":
 			var hit := _aim(player, choice)
@@ -527,6 +544,7 @@ func _eliminate(side: int, unit: Dictionary, by: int) -> void:
 		return
 	boards[side].remove_at(at)
 	_to_discard(unit.id)
+	players[side].fallen.append(unit.id)
 	if by != side:
 		players[by].kills += 1
 		players[by].hunted += 1
@@ -579,6 +597,10 @@ func _mark_passed(player: int) -> void:
 
 
 func _after(player: int) -> void:
+	if not _move.is_empty():
+		_move.gap = score(_move.side) - score(1 - _move.side) - _move.gap
+		swings.append(_move)
+		_move = {}
 	_advance(player)
 
 
@@ -656,18 +678,31 @@ func _round_winner() -> int:
 	return first_passer
 
 
+## Le coup du vainqueur qui a le plus changé l'écart de Force, ou {}.
+func _key_move(winner: int) -> Dictionary:
+	var best := {}
+	for move in swings:
+		if move.side == winner and move.gap > (0 if best.is_empty() else best.gap):
+			best = move
+	return best
+
+
 func _finish_round() -> void:
 	for side in 2:
 		for unit: Dictionary in boards[side]:
 			unit.erase("hidden")
 			if mulan_waits(unit):
 				unit.own = unit.get("own", 0) + 4
+				for move in swings:
+					if move.uid == unit.uid:
+						move.gap += 4
 	var winner := _round_winner()
 	last_result = {
 		"winner": winner,
 		"scores": [score(0), score(1)],
 		"tie": score(0) == score(1),
 		"income": [{}, {}],
+		"key": _key_move(winner),
 	}
 	for i in 2:
 		var p := players[i]

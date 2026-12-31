@@ -12,10 +12,13 @@ Au premier lancement, le joueur crée son personnage en choisissant son logo par
 Le menu propose d'abord un match guidé, contre un adversaire facile et sans chrono. En Entraînement, on choisit ensuite la difficulté et
 le style de l'adversaire (Équilibré, Agressif, Économe, Piégeur, ou au hasard). Six défis donnent chacun 100 XP la première fois.
 
+Le parcours aligne huit adversaires de plus en plus forts, chacun représenté par un héros. Une défaite laisse devant le même adversaire. La première victoire
+contre chacun rapporte 50 XP de plus, et 200 contre le dernier.
+
 Au clavier pendant un match : la liste des touches est dans Paramètres.
 
-Chaque match terminé rapporte de l'expérience en Entraînement, et plus tard en Décontracté : 100, 120 ou 150 XP pour une victoire
-en Facile, Normal ou Difficile, 40 pour une défaite.
+Chaque match terminé rapporte de l'expérience en Entraînement, et plus tard en Décontracté : 100, 120, 150 ou 180 XP pour une victoire
+en Facile, Normal, Difficile ou Légende, 40 pour une défaite.
 Le niveau du joueur montre sa progression et ne débloque rien.
 
 Chaque niveau, de 2 à 20, donne une récompense visuelle : un titre, un cadre de portrait ou un dos de cartes. S'y ajoutent
@@ -65,8 +68,8 @@ lancement, macOS la bloque. Il faut alors l'autoriser dans Réglages Système > 
   à l'arrivée, `power_of` pour un effet permanent), l'intérêt pour l'ordinateur dans `ai_player.gd`.
 - L'attaque directe est dans `match_state.gd` : `play()` pose la carte, puis `attack()` désigne sa cible ou renonce (0). `RIPOSTE` règle la riposte.
 - Les soutiens sont la liste `SUPPORTS` de `card_db.gd`. Les styles de l'adversaire (`STYLES`) et les cartes qu'il retire (`THREATS`) sont dans `ai_player.gd` :
-  après un changement de Force, mesurer de nouveau l'équilibre.
-- `scripts/core/challenges.gd` : les défis. `scripts/ui/coach.gd` : les conseils du match guidé.
+  après un changement de Force, mesurer de nouveau l'équilibre, avec Difficile et avec Légende, qui n'achète pas les mêmes cartes (`SHARP_VALUES`).
+- `scripts/core/challenges.gd` : les défis. `scripts/core/journey.gd` : les adversaires du parcours. `scripts/ui/coach.gd` : les conseils du match guidé.
 - `scripts/core/progress.gd` : difficulté et style choisis, apparence, chrono, résultats, statistiques, défis, expérience et volumes, conservés d'un match à l'autre.
 - Ajouter une récompense : son niveau et son nom sont dans `scripts/core/rewards.gd`, son dessin dans `scripts/ui/reward_art.gd`.
 - `scripts/ui/` : écrans et animations. La charte (couleurs, polices, décors) est dans `style.gd`, les effets dans `fx.gd`.

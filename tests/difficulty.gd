@@ -1,6 +1,6 @@
 extends SceneTree
 ## Taux de victoire d'un joueur occasionnel contre chaque niveau.
-## godot --headless -s res://tests/difficulty.gd -- <matchs> <niveau 0-2> <deck du joueur : alliance | ombre>
+## godot --headless -s res://tests/difficulty.gd -- <matchs> <niveau 0-3> <deck du joueur : alliance | ombre>
 
 const Casual := preload("res://tests/casual_player.gd")
 const Runner := preload("res://tests/match_runner.gd")

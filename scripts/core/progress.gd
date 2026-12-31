@@ -9,7 +9,7 @@ const DEFAULT_PATH := "user://progression.json"
 enum Mode { TRAINING, CASUAL, RANKED }  ## Entraînement, Décontracté, Compétitif
 const XP_MODES: Array[Mode] = [Mode.TRAINING, Mode.CASUAL]  ## modes qui rapportent de l'expérience
 const XP_WIN := 100
-const XP_LEVEL_BONUS: Array[int] = [0, 20, 50]  ## ajouté à une victoire selon la difficulté
+const XP_LEVEL_BONUS: Array[int] = [0, 20, 50, 80]  ## ajouté à une victoire selon la difficulté
 const XP_LOSS := 40
 const XP_FIRST_LEVEL := 100  ## pour passer du niveau 1 au niveau 2
 const XP_LEVEL_STEP := 50    ## chaque niveau demande un peu plus que le précédent
@@ -30,6 +30,8 @@ var fullscreen := false
 var manner := ANY_MANNER   ## style de l'adversaire
 var challenges: Array[String] = []  ## défis réussis
 var by_deck := {"alliance": [0, 0], "ombre": [0, 0]}  ## matchs joués et gagnés avec chaque camp
+var journey := 0     ## adversaires battus dans le parcours en cours
+var journey_best := 0  ## adversaires déjà battus au moins une fois
 var heroes := {}     ## héros joués : nombre de fois
 
 
@@ -43,7 +45,8 @@ static func win_xp(difficulty: int) -> int:
 
 
 ## Enregistre un match terminé et renvoie l'expérience gagnée. « challenge » : le défi réussi, ou "".
-func record_match(victory: bool, mode: Mode, difficulty := 0, deck := "", used: Array[String] = [], challenge := "") -> int:
+## « stage » : l'étape du parcours qui vient d'être jouée, ou -1.
+func record_match(victory: bool, mode: Mode, difficulty := 0, deck := "", used: Array[String] = [], challenge := "", stage := -1) -> int:
 	played += 1
 	if victory:
 		won += 1
@@ -58,6 +61,11 @@ func record_match(victory: bool, mode: Mode, difficulty := 0, deck := "", used: 
 		if challenge != "" and challenge not in challenges:
 			challenges.append(challenge)
 			gain += Challenges.BONUS_XP
+		if victory and stage == journey and stage >= 0:
+			journey += 1
+			if journey > journey_best:
+				journey_best = journey
+				gain += Journey.bonus(stage)
 		xp = mini(xp + gain, XP_MAX)
 	save()
 	return gain
@@ -86,6 +94,12 @@ func set_timed(value: bool) -> void:
 
 func set_manner(value: int) -> void:
 	manner = value
+	save()
+
+
+## Reprend le parcours au premier adversaire. Les bonus déjà gagnés ne se regagnent pas.
+func restart_journey() -> void:
+	journey = 0
 	save()
 
 
@@ -128,8 +142,8 @@ func save() -> void:
 	if file == null:
 		push_warning("Progression non sauvegardée : %s" % error_string(FileAccess.get_open_error()))
 		return
-	file.store_string(JSON.stringify({"version": 9, "level": level, "timed": timed, "look": look, "gear": gear, "played": played, "won": won, "xp": xp,
-		"music": music, "effects": effects, "muted": muted, "fullscreen": fullscreen, "manner": manner, "challenges": challenges, "by_deck": by_deck, "heroes": heroes}))
+	file.store_string(JSON.stringify({"version": 10, "level": level, "timed": timed, "look": look, "gear": gear, "played": played, "won": won, "xp": xp,
+		"music": music, "effects": effects, "muted": muted, "fullscreen": fullscreen, "manner": manner, "challenges": challenges, "by_deck": by_deck, "journey": journey, "journey_best": journey_best, "heroes": heroes}))
 
 
 ## Un fichier absent ou abîmé donne simplement les réglages de départ.
@@ -162,6 +176,8 @@ func _load() -> void:
 		for id: Variant in done:
 			if id is String and not Challenges.find(id).is_empty() and id not in challenges:
 				challenges.append(id)
+	journey_best = clampi(_number(data, "journey_best"), 0, Journey.STAGES.size())
+	journey = clampi(_number(data, "journey"), 0, journey_best)
 	var sides: Variant = data.get("by_deck")
 	if sides is Dictionary:
 		for deck: String in by_deck:

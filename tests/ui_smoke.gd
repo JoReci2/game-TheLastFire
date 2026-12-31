@@ -161,6 +161,67 @@ func run_extras() -> bool:
 	await key(KEY_DOWN)
 	if not expect(main.game.boards[0].is_empty(), "l'arrière est interdit par le défi"):
 		return false
+	# Au clavier : l'avant, puis la cible de l'attaque, et enfin la cible d'un pouvoir.
+	main.start_match(false)
+	main.game.ban(0, [])
+	main.game.ban(1, [])
+	main.game.starter = 0
+	main._begin_buy()
+	await key(KEY_ENTER)
+	main.game.players[0].hand.assign([{"id": "golem"}, {"id": "cyrano"}, {"id": "recrue"}])
+	main.game.players[1].hand.assign([{"id": "recrue"}])
+	for id: String in ["hercule", "loki"]:
+		main.game.boards[1].append({"uid": main.game._uid(), "id": id, "row": 0})
+	main.show_combat()
+	await key(KEY_1)
+	await key(KEY_UP)
+	while main.busy():
+		await wait(1)
+	await shot("9_clavier_cible")
+	var hints: Array = find(CardView, func(c: CardView) -> bool: return c.key_hint != "").map(func(c: CardView) -> String: return c.key_hint)
+	if not expect(hints == ["1", "2"], "les cibles montrent leur touche : %s" % [hints]):
+		return false
+	await key(KEY_2)
+	if not expect(main.game.players[1].fallen == (["loki"] as Array[String]), "2 attaque la deuxième cible"):
+		return false
+	while main.busy() or main.game.turn != 0 or main.game.attacker != 0:
+		await wait(1)
+	await shot("9_dernier_coup")
+	await key(KEY_1)
+	await key(KEY_DOWN)
+	await key(KEY_1)
+	if not expect(main.game.boards[0].any(func(u: Dictionary) -> bool: return u.id == "cyrano"), "1 choisit la cible d'un pouvoir"):
+		return false
+	# Le parcours : une victoire mène à l'adversaire suivant.
+	main.show_menu()
+	await press("Jouer")
+	await press("Parcours")
+	await shot("9_parcours")
+	await press("Affronter")
+	if not expect(main.stage == 0 and main.looks[1] == "quichotte" and main.game.players[1].deck_id == CardDB.ALLIANCE and main.ai.level == AiPlayer.LEVELS[AiPlayer.Level.EASY], "premier adversaire"):
+		return false
+	await key(KEY_ENTER)
+	await key(KEY_ENTER)
+	main.game.players[0].wins = 2
+	main.game.boards[0].append({"uid": main.game._uid(), "id": "hercule", "row": 0})
+	main.game.players[1].hand.clear()
+	main.game.turn = 0
+	main.steps.clear()
+	main.show_combat()
+	await key(KEY_P)
+	while main.busy():
+		await wait(1)
+	await wait(100)
+	await shot("9_parcours_victoire")
+	if not expect(main.progress.journey == 1, "adversaire battu"):
+		return false
+	await press("Adversaire suivant")
+	if not expect(main.stage == 1 and main.looks[1] == "reine", "deuxième adversaire"):
+		return false
+	main.show_menu()
+	await press("Jouer")
+	await press("Légende")
+	await shot("9_jouer_legende")
 	main.start_match(true, "dos_au_mur")
 	if not expect(main.game.players[1].wins == 2, "Dos au mur"):
 		return false
