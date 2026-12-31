@@ -9,6 +9,9 @@ var path: String
 var level := AiPlayer.Level.EASY  ## difficulté choisie
 var played := 0
 var won := 0
+var music := 6      ## volumes de 0 à 10
+var effects := 8
+var muted := false
 
 
 func _init(save_path := DEFAULT_PATH) -> void:
@@ -28,12 +31,20 @@ func set_level(value: int) -> void:
 	save()
 
 
+func set_sound(music_volume: int, effects_volume: int, silent: bool) -> void:
+	music = clampi(music_volume, 0, 10)
+	effects = clampi(effects_volume, 0, 10)
+	muted = silent
+	save()
+
+
 func save() -> void:
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file == null:
 		push_warning("Progression non sauvegardée : %s" % error_string(FileAccess.get_open_error()))
 		return
-	file.store_string(JSON.stringify({"version": 3, "level": level, "played": played, "won": won}))
+	file.store_string(JSON.stringify({"version": 4, "level": level, "played": played, "won": won,
+		"music": music, "effects": effects, "muted": muted}))
 
 
 ## Un fichier absent ou abîmé donne simplement les réglages de départ.
@@ -48,8 +59,11 @@ func _load() -> void:
 	level = clampi(_number(data, "level"), 0, AiPlayer.LEVELS.size() - 1) as AiPlayer.Level
 	played = maxi(0, _number(data, "played"))
 	won = maxi(0, _number(data, "won"))
+	music = clampi(_number(data, "music", music), 0, 10)
+	effects = clampi(_number(data, "effects", effects), 0, 10)
+	muted = data.get("muted", false) is bool and data.get("muted", false)
 
 
-func _number(data: Dictionary, key: String) -> int:
-	var value: Variant = data.get(key, 0)
-	return int(value) if value is float or value is int else 0
+func _number(data: Dictionary, key: String, default := 0) -> int:
+	var value: Variant = data.get(key, default)
+	return int(value) if value is float or value is int else default

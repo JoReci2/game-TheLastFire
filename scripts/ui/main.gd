@@ -57,6 +57,8 @@ var last_side := -1
 
 var screen: Control
 var fx: Fx
+var sound: Sound
+var _ticked := 0                  ## dernière seconde annoncée par le chrono
 var ink := Style.INK             ## couleur du texte sur le décor de l'écran affiché
 var clock_label: Label
 var steps: Array[Dictionary] = []  ## suite de l'animation en cours : {"left": secondes, "run": Callable}
@@ -75,6 +77,9 @@ func _ready() -> void:
 	theme = Style.theme()
 	fx = Fx.new()
 	add_child(fx)
+	sound = Sound.new()
+	add_child(sound)
+	_apply_sound()
 	quit_dialog = ConfirmationDialog.new()
 	quit_dialog.title = "Quitter le match"
 	quit_dialog.dialog_text = "Le match en cours sera perdu."
@@ -128,7 +133,17 @@ func _process(delta: float) -> void:
 					next_round()
 
 
+## Les 5 dernières secondes du joueur s'entendent.
+func _tick(seconds: float) -> void:
+	var left := ceili(seconds)
+	if timed and left != _ticked and left in range(1, 6) and not busy():
+		sound.play("chrono")
+	_ticked = left
+
+
 func _update_clock(seconds: float) -> void:
+	if game.phase != MatchState.Phase.COMBAT or game.turn == ME:
+		_tick(seconds)
 	if not is_instance_valid(clock_label):
 		return
 	clock_label.text = str(ceili(maxf(0, seconds))) if timed else "∞"
@@ -165,6 +180,7 @@ func start_match(with_clock: bool) -> void:
 	steps = []
 	fx.clear()
 	fx.decks = [mine, CardDB.other_deck(mine)]
+	sound.music(mine)
 	show_ban(true)
 
 
@@ -176,6 +192,7 @@ func toggle_ban(id: String) -> void:
 		next.append(id)
 	if game.can_ban(ME, next):
 		bans = next
+		sound.play("tampon" if id in next else "retrait")
 		show_ban(false, id if id in next else "")
 
 
@@ -204,6 +221,7 @@ func toggle_pick(index: int) -> void:
 		next.append(index)
 	if game.can_buy(ME, next):
 		picks = next
+		sound.play("choix" if index in next else "retrait")
 		show_buy()
 
 
@@ -211,6 +229,7 @@ func confirm_purchase() -> void:
 	if not game.buy(ME, picks):
 		return
 	game.buy(FOE, ai.choose_purchase(game))
+	sound.play("achat")
 	clocks = [MatchState.COMBAT_SECONDS, MatchState.COMBAT_SECONDS]
 	_unselect()
 	journal.append("Vous commencez." if game.turn == ME else "L'adversaire commence.")
@@ -236,6 +255,7 @@ func select_card(index: int) -> void:
 	_unselect()
 	if not again and game.can_play(ME, index):
 		selected = index
+	sound.play("choix" if selected >= 0 else "retrait")
 	show_combat()
 
 
@@ -304,6 +324,7 @@ func _do_pass(side: int, forced := false) -> void:
 	_unselect()
 	_after_action()
 	show_combat()
+	sound.play("passe")
 	fx.pop("Passe", Vector2(520, 383 if side == ME else 140), 54, Color.WHITE)
 	_close_round(_show_changes(before))
 
@@ -323,6 +344,7 @@ func _do_guess(side: int, value: int) -> void:
 	_after_action()
 	show_combat()
 	_show_changes(before)
+	sound.play("malus" if caught else "bonus")
 	fx.pop("Démasqué !" if caught else "Raté !", Vector2(520, 260), 54)
 	_close_round(true)
 
@@ -432,11 +454,14 @@ func _animate_play(side: int, index: int, row: int, before: Array[Dictionary], c
 		row_view.queue_redraw()
 	var to := _landing(row)
 	fx.fly(card, masked, from, to, FLIGHT)
+	sound.play("vol", 0.08)
 	var at := FLIGHT
 	touched = touched or not gone.is_empty() or not turned.is_empty()
 	var played := game._find(last_uid)
 	if touched and CLOSE_UPS.has(card.id) and not (not played.is_empty() and played.unit.has("muted")) and (card.id != "jekyll" or card.has("kept")):
-		_later(at, fx.close_up.bind(card.id, CLOSE_UPS[card.id][0], CLOSE_UPS[card.id][1], CLOSE_UP))
+		_later(at, func() -> void:
+			sound.play("capacite")
+			fx.close_up(card.id, CLOSE_UPS[card.id][0], CLOSE_UPS[card.id][1], CLOSE_UP))
 		at += CLOSE_UP
 	if not gone.is_empty() or not turned.is_empty():
 		_later(at, _strike.bind(gone))
@@ -468,6 +493,7 @@ func _strike(gone: Array[CardView]) -> void:
 		if is_instance_valid(view):
 			fx.fling(view)
 	if not gone.is_empty():
+		sound.play("destruction", 0.05)
 		var shake := create_tween()
 		for offset: float in [9, -7, 4, 0]:
 			shake.tween_property(screen, "position", Vector2(offset, -offset), 0.065)
@@ -475,6 +501,7 @@ func _strike(gone: Array[CardView]) -> void:
 
 func _land(hand_index: int, to: Vector2, before: Array[Dictionary], turned: Array, old_places: Array) -> void:
 	show_combat()
+	sound.play("pose", 0.08)
 	fx.flash(0.18, 0.3)
 	fx.burst(to, 22, [Color.WHITE, Style.SUN, Style.accent(game.players[last_side].deck_id)], 420)
 	_show_changes(before)
@@ -497,6 +524,7 @@ func _land(hand_index: int, to: Vector2, before: Array[Dictionary], turned: Arra
 ## Fait sauter les gains et pertes au-dessus des cartes. Renvoie vrai si quelque chose a changé.
 func _show_changes(before: Array[Dictionary]) -> bool:
 	var changed := false
+	var gains := {"bonus": false, "malus": false}
 	for old in before:
 		var view := _view_of(old.unit)
 		if view == null or view.masked:
@@ -504,10 +532,15 @@ func _show_changes(before: Array[Dictionary]) -> bool:
 		var gap: int = view.power - old.power
 		if gap != 0:
 			changed = true
+			gains["bonus" if gap > 0 else "malus"] = true
 			fx.pop("%+d" % gap, _center(view) - Vector2(0, 26), 32, Color("8dffb0") if gap > 0 else Color("ff9ab4"))
 		if _side_of(old.unit) != old.side:
 			changed = true
+			gains.malus = true
 			fx.pop("Change de camp", _center(view) + Vector2(0, 20), 26)
+	for id: String in gains:
+		if gains[id]:
+			sound.play(id)
 	return changed
 
 
@@ -572,6 +605,7 @@ func _button(text: String, rect: Rect2, action: Callable, primary := false) -> B
 	b.text = text
 	b.position = rect.position
 	b.size = rect.size
+	b.pressed.connect(func() -> void: sound.play("clic"))
 	b.pressed.connect(action)
 	if primary:
 		b.add_theme_font_size_override("font_size", 25)
@@ -624,6 +658,7 @@ func show_menu() -> void:
 	game = null
 	steps = []
 	fx.clear()
+	sound.music("menu")
 	_new_screen(Backdrop.create(Backdrop.Mode.MENU, CardDB.ALLIANCE))
 	var good := _portrait("arthur", Rect2(-50, 92, 480, 640))
 	var evil := _portrait("dracula", Rect2(848, 92, 480, 640))
@@ -642,7 +677,8 @@ func show_menu() -> void:
 	_button("Jouer sans chrono", Rect2(490, 434, 300, 46), start_match.bind(false))
 	_button("Voir les decks", Rect2(490, 494, 300, 46), show_decks)
 	_button("Comment jouer", Rect2(490, 554, 300, 46), show_rules)
-	_button("Quitter", Rect2(490, 614, 300, 46), func() -> void: get_tree().quit())
+	_button("Son", Rect2(490, 614, 144, 46), show_sound)
+	_button("Quitter", Rect2(646, 614, 144, 46), func() -> void: get_tree().quit())
 
 
 func _choose_level(level: int) -> void:
@@ -677,6 +713,51 @@ func show_rules() -> void:
 	_panel(Rect2(60, 90, 850, 540))
 	_label(RULES, Vector2(82, 102), 14, Style.INK, 810)
 	_button("Retour", Rect2(72, 648, 220, 56), show_menu, true)
+
+
+func show_sound() -> void:
+	_new_screen(Backdrop.create(Backdrop.Mode.ONE, CardDB.ALLIANCE))
+	ink = Style.INK
+	_portrait("arthur", Rect2(890, 150, 440, 587))
+	_label("Son", Vector2(60, 28), 48)
+	_panel(Rect2(60, 130, 800, 330))
+	_volume_line("Musique", 170, progress.music, func(value: int) -> void: progress.set_sound(value, progress.effects, false))
+	_volume_line("Bruitages", 262, progress.effects, func(value: int) -> void: progress.set_sound(progress.music, value, false))
+	_button("Remettre le son" if progress.muted else "Couper le son", Rect2(100, 370, 260, 56), func() -> void:
+		toggle_mute()
+		show_sound())
+	_label("En match, le haut-parleur en haut à droite coupe et remet le son.", Vector2(388, 376), 16, Style.INK, 440)
+	_button("Retour", Rect2(72, 648, 220, 56), show_menu, true)
+
+
+## Un volume de 0 à 10 : moins, dix barres, plus.
+func _volume_line(text: String, top: float, value: int, change: Callable) -> void:
+	_label(text, Vector2(100, top + 4), 26, Style.INK)
+	var set_to := func(step: int) -> void:
+		change.call(clampi(value + step, 0, Sound.STEPS))
+		_apply_sound()
+		sound.play("choix")
+		show_sound()
+	var less := _button("−", Rect2(290, top, 64, 52), set_to.bind(-1))
+	less.disabled = value == 0
+	for i in Sound.STEPS:
+		var bar := ColorRect.new()
+		bar.color = Style.ROSE if i < value and not progress.muted else Color(Style.INK, 0.35 if i < value else 0.14)
+		bar.position = Vector2(378 + i * 34, top + 8)
+		bar.size = Vector2(24, 36)
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		screen.add_child(bar)
+	var more := _button("+", Rect2(730, top, 64, 52), set_to.bind(1))
+	more.disabled = value == Sound.STEPS
+
+
+func toggle_mute() -> void:
+	progress.set_sound(progress.music, progress.effects, not progress.muted)
+	_apply_sound()
+
+
+func _apply_sound() -> void:
+	sound.set_volumes(progress.music, progress.effects, progress.muted)
 
 
 ## Les 20 héros d'un deck, sur deux rangées, et la fiche de celui que la souris survole.
@@ -820,6 +901,16 @@ func show_buy(entering := false) -> void:
 
 func _side_controls() -> void:
 	_button("Menu", Rect2(1174, 16, 84, 46), func() -> void: quit_dialog.popup_centered())
+	var speaker := SoundButton.new()
+	speaker.position = Vector2(1016, 16)
+	speaker.size = Vector2(54, 46)
+	speaker.muted = progress.muted
+	speaker.tooltip_text = "Couper ou remettre le son"
+	speaker.pressed.connect(func() -> void:
+		toggle_mute()
+		speaker.muted = progress.muted
+		speaker.queue_redraw())
+	screen.add_child(speaker)
 	if game.phase in [MatchState.Phase.RESULT, MatchState.Phase.OVER]:
 		return
 	var tag := Panel.new()
@@ -1023,6 +1114,10 @@ func _show_result() -> void:
 	var good := deck == CardDB.ALLIANCE
 	fx.clear()
 	fx.flash(Fx.VICTORY_FLASH)
+	if over:
+		sound.fanfare("victoire" if won else "defaite")
+	else:
+		sound.fanfare("manche_gagnee" if won else "manche_perdue")
 	result_shown = true
 	_new_screen(Backdrop.create(Backdrop.Mode.VICTORY, deck))
 	ink = Style.INK
