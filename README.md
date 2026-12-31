@@ -12,8 +12,8 @@ Dans Jouer, « Changer d'apparence » choisit le héros que l'adversaire voit pe
 Chaque match terminé rapporte de l'expérience en Entraînement, et plus tard en Décontracté : 100 XP pour une victoire, 40 pour une défaite.
 Le niveau du joueur montre sa progression et ne débloque rien.
 
-Chaque niveau, de 2 à 20, donne une récompense visuelle : un titre, un cadre de portrait ou un dos de cartes. Elles se choisissent
-dans Apparence, onglet Récompenses, et ne changent ni les cartes, ni les braises, ni les règles.
+Chaque niveau, de 2 à 20, donne une récompense visuelle : un titre, un cadre de portrait ou un dos de cartes. S'y ajoutent
+deux tenues alternatives tous les 5 niveaux. Tout se choisit dans Apparence (onglets Tenues et Récompenses), et ne changent ni les cartes, ni les braises, ni les règles.
 
 ## Tester
 
@@ -64,7 +64,7 @@ lancement, macOS la bloque. Il faut alors l'autoriser dans Réglages Système > 
 - `assets/` : images des cartes et des personnages, polices sous licence libre OFL.
 - `scripts/ui/sound.gd` : bruitages et musique. Les sons de `assets/sons/` sont calculés par `python3 art/sons/composer.py [noms]`
   (avec numpy et ffmpeg), donc sans licence à suivre.
-- `art/personnages/` : source des personnages, dessinés en SVG (`heros.js` : les héros, `persos.js` : le dessin commun). Après une modification, relancer
+- `art/personnages/` : source des personnages, dessinés en SVG (`heros.js` : les héros, `tenues.js` : leurs tenues alternatives, `persos.js` : le dessin commun). Après une modification, relancer
   `node art/personnages/rendre.cjs [cartes]` (avec Playwright) pour refaire les images.
 
 ## Charte graphique
