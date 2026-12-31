@@ -20,8 +20,6 @@ static func create(id: String, rect: Rect2, side := "") -> LogoView:
 func _draw() -> void:
 	var middle := size / 2
 	var radius := minf(size.x, size.y) / 2
-	draw_circle(middle + Vector2(0, radius * 0.05), radius, Color(Style.INK, 0.28), true, -1.0, true)
 	draw_circle(middle, radius, Style.PAPER, true, -1.0, true)
-	draw_circle(middle, radius * 0.93, Style.accent_dark(deck), true, -1.0, true)
-	draw_circle(middle, radius * 0.82, Style.accent(deck), true, -1.0, true)
-	draw_texture_rect(logo, Rect2(middle - Vector2.ONE * radius * 0.68, Vector2.ONE * radius * 1.36), false)
+	draw_circle(middle, radius * 0.95, Style.accent(deck), true, -1.0, true)
+	draw_texture_rect(logo, Rect2(middle - Vector2.ONE * radius * 0.6, Vector2.ONE * radius * 1.2), false)

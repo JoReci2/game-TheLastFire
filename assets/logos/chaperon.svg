@@ -1,10 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="-4 -4 108 108">
-<g stroke="#1c2350" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
-<path d="M50 5C78 14 86 44 84 92H16C14 44 22 14 50 5Z" fill="#ff5a6e"/>
-<path d="M50 26C68 30 70 66 50 74C30 66 32 30 50 26Z" fill="#1c2350"/>
-<circle cx="43" cy="50" r="3.5" fill="#ffffff" stroke="none"/>
-<circle cx="57" cy="50" r="3.5" fill="#ffffff" stroke="none"/>
-<path d="M50 82L31 73V93ZM50 82L69 73V93Z" fill="#ffe14a"/>
-<circle cx="50" cy="82" r="5" fill="#ffe14a"/>
+<mask id="chaperon" maskUnits="userSpaceOnUse" x="-4" y="-4" width="108" height="108">
+<g fill="#ffffff" stroke-linecap="round" stroke-linejoin="round">
+<path d="M50 6C76 18 86 46 84 92H16C14 46 24 18 50 6Z"/>
 </g>
+<g fill="#000000" stroke-linecap="round" stroke-linejoin="round">
+<ellipse cx="50" cy="54" rx="17" ry="22"/>
+</g>
+</mask>
+<rect x="-4" y="-4" width="108" height="108" fill="#ffffff" mask="url(#chaperon)"/>
 </svg>

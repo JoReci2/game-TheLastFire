@@ -1,13 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="-4 -4 108 108">
-<g stroke="#1c2350" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
-<path d="M48 34V14H64" fill="none" stroke="#1c2350" stroke-width="15"/>
-<path d="M48 34V14H64" fill="none" stroke="#ffe14a" stroke-width="7"/>
-<path d="M36 44L41 29H62L66 44Z" fill="#ffffff"/>
-<path d="M4 44L18 55L4 70Z" fill="#ffe14a"/>
-<path d="M12 57C24 38 74 36 95 57C78 80 24 78 12 57Z" fill="#ffffff"/>
-<circle cx="38" cy="57" r="7" fill="#ffe14a"/>
-<circle cx="57" cy="57" r="7" fill="#ffe14a"/>
-<circle cx="75" cy="57" r="5" fill="#ffe14a"/>
-<path d="M22 87Q30 81 38 87T54 87T70 87T86 87" fill="none" stroke="#ffffff" stroke-width="5"/>
+<mask id="nemo" maskUnits="userSpaceOnUse" x="-4" y="-4" width="108" height="108">
+<g fill="#ffffff" stroke-linecap="round" stroke-linejoin="round">
+<ellipse cx="50" cy="62" rx="44" ry="22"/>
+<path d="M46 46V22H62" fill="none" stroke="#ffffff" stroke-width="9"/>
 </g>
+<g fill="#000000" stroke-linecap="round" stroke-linejoin="round">
+<circle cx="32" cy="60" r="6"/>
+<circle cx="50" cy="60" r="6"/>
+<circle cx="68" cy="60" r="6"/>
+</g>
+</mask>
+<rect x="-4" y="-4" width="108" height="108" fill="#ffffff" mask="url(#nemo)"/>
 </svg>

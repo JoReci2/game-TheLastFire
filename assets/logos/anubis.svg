@@ -1,10 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="-4 -4 108 108">
-<g stroke="#1c2350" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
-<path d="M34 40L30 4L48 26L58 4L62 36C70 46 84 54 94 62L88 72C74 74 66 72 60 72L66 95H22C20 74 24 56 34 40Z" fill="#1c2350" stroke="#ffffff"/>
-<path d="M37 20L45 30L39 38ZM56 15L58 33L51 28Z" fill="#ffe14a" stroke="none"/>
-<path d="M47 46L62 48L56 54L66 58L52 57Z" fill="#ffe14a" stroke="none"/>
-<path d="M24 74L61 72L64 82L22 84Z" fill="#ffe14a"/>
-<path d="M22 84L64 82L67 95H21Z" fill="#35b8ff"/>
-<circle cx="89" cy="64" r="3" fill="#ffe14a" stroke="none"/>
+<mask id="anubis" maskUnits="userSpaceOnUse" x="-4" y="-4" width="108" height="108">
+<g fill="#ffffff" stroke-linecap="round" stroke-linejoin="round">
+<path d="M30 42L28 4L44 26L54 4L60 36C70 44 84 52 94 60L88 70H58L64 94H18C16 74 20 56 30 42Z"/>
 </g>
+<g fill="#000000" stroke-linecap="round" stroke-linejoin="round">
+<path d="M46 46L62 50L52 55Z"/>
+<path d="M18 76L62 74V80L18 82Z"/>
+</g>
+</mask>
+<rect x="-4" y="-4" width="108" height="108" fill="#ffffff" mask="url(#anubis)"/>
 </svg>

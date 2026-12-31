@@ -1,12 +1,21 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="-4 -4 108 108">
-<g stroke="#1c2350" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
-<path d="M50.0 4.0L59.0 16.2L73.0 10.2L74.7 25.3L89.8 27.0L83.8 41.0L96.0 50.0L83.8 59.0L89.8 73.0L74.7 74.7L73.0 89.8L59.0 83.8L50.0 96.0L41.0 83.8L27.0 89.8L25.3 74.7L10.2 73.0L16.2 59.0L4.0 50.0L16.2 41.0L10.2 27.0L25.3 25.3L27.0 10.2L41.0 16.2Z" fill="#f39a1f"/>
-<circle cx="27" cy="27" r="10" fill="#ffe14a"/>
-<circle cx="73" cy="27" r="10" fill="#ffe14a"/>
-<path d="M50 22C74 22 78 44 72 62C68 76 60 80 50 80C40 80 32 76 28 62C22 44 26 22 50 22Z" fill="#ffe14a"/>
-<path d="M32 41L45 45L43 51Q34 50 32 41ZM68 41L55 45L57 51Q66 50 68 41Z" fill="#1c2350" stroke="none"/>
-<path d="M50 56C62 56 66 74 50 75C34 74 38 56 50 56Z" fill="#ffffff"/>
-<path d="M43 55H57L50 63Z" fill="#1c2350" stroke="none"/>
-<path d="M50 63V69" fill="none" stroke="#1c2350" stroke-width="3"/>
+<mask id="hercule" maskUnits="userSpaceOnUse" x="-4" y="-4" width="108" height="108">
+<g fill="#ffffff" stroke-linecap="round" stroke-linejoin="round">
+<path d="M50.0 4.0L59.3 15.3L73.0 10.2L75.4 24.6L89.8 27.0L84.7 40.7L96.0 50.0L84.7 59.3L89.8 73.0L75.4 75.4L73.0 89.8L59.3 84.7L50.0 96.0L40.7 84.7L27.0 89.8L24.6 75.4L10.2 73.0L15.3 59.3L4.0 50.0L15.3 40.7L10.2 27.0L24.6 24.6L27.0 10.2L40.7 15.3Z"/>
 </g>
+<g fill="#000000" stroke-linecap="round" stroke-linejoin="round">
+<circle cx="50" cy="51" r="29"/>
+</g>
+<g fill="#ffffff" stroke-linecap="round" stroke-linejoin="round">
+<path d="M50 28C68 28 72 44 68 56C64 70 58 76 50 76C42 76 36 70 32 56C28 44 32 28 50 28Z"/>
+<circle cx="31" cy="32" r="7"/>
+<circle cx="69" cy="32" r="7"/>
+</g>
+<g fill="#000000" stroke-linecap="round" stroke-linejoin="round">
+<circle cx="41" cy="47" r="3.5"/>
+<circle cx="59" cy="47" r="3.5"/>
+<path d="M43 58H57L50 67Z"/>
+</g>
+</mask>
+<rect x="-4" y="-4" width="108" height="108" fill="#ffffff" mask="url(#hercule)"/>
 </svg>

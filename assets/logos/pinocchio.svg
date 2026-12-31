@@ -1,11 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="-4 -4 108 108">
-<g stroke="#1c2350" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
-<path d="M14 34L52 4L66 34Z" fill="#ffe14a"/>
-<circle cx="40" cy="55" r="28" fill="#ffffff"/>
-<path d="M50 50L96 44V54L51 63Z" fill="#ffe14a"/>
-<rect x="8" y="30" width="62" height="9" rx="4" fill="#ffffff"/>
-<circle cx="43" cy="49" r="4.5" fill="#1c2350" stroke="none"/>
-<path d="M36 71Q46 76 54 69" fill="none" stroke="#1c2350" stroke-width="4"/>
-<path d="M80 47V57M68 49V60" fill="none" stroke="#1c2350" stroke-width="2.5"/>
+<mask id="pinocchio" maskUnits="userSpaceOnUse" x="-4" y="-4" width="108" height="108">
+<g fill="#ffffff" stroke-linecap="round" stroke-linejoin="round">
+<circle cx="38" cy="58" r="28"/>
+<path d="M12 28L40 6L62 28Z"/>
+<rect x="56" y="52" width="40" height="11" rx="5.5"/>
 </g>
+<g fill="#000000" stroke-linecap="round" stroke-linejoin="round">
+<circle cx="44" cy="50" r="4.5"/>
+<rect x="6" y="28" width="64" height="5" rx="0"/>
+</g>
+</mask>
+<rect x="-4" y="-4" width="108" height="108" fill="#ffffff" mask="url(#pinocchio)"/>
 </svg>

@@ -36,10 +36,9 @@ static func logo(id: String) -> Texture2D:
 	return load("res://assets/logos/%s.svg" % id)
 
 
-## Un logo au milieu d'une zone, sur les rayons aux couleurs de son camp.
-static func draw_logo(on: CanvasItem, texture: Texture2D, dark: bool, rect: Rect2, shade := Color.WHITE, fill := 0.86) -> void:
-	var corners := PackedVector2Array([rect.position, Vector2(rect.end.x, rect.position.y), rect.end, Vector2(rect.position.x, rect.end.y)])
-	gradient(on, corners, (Color("5a0f4a") if dark else Color("2f9df5")) * shade, (Color("d02a68") if dark else Color("9fe2ff")) * shade)
+## Un logo au milieu d'une zone, sur la couleur unie de son camp.
+static func draw_logo(on: CanvasItem, texture: Texture2D, dark: bool, rect: Rect2, shade := Color.WHITE, fill := 0.74) -> void:
+	on.draw_rect(rect, accent(CardDB.SHADOW if dark else CardDB.ALLIANCE) * shade)
 	var side := minf(rect.size.x, rect.size.y) * fill
 	on.draw_texture_rect(texture, Rect2(rect.get_center() - Vector2.ONE * side / 2, Vector2.ONE * side), false, shade)
 

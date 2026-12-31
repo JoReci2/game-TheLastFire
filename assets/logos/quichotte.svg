@@ -1,26 +1,20 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="-4 -4 108 108">
-<g stroke="#1c2350" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
-<path d="M37 44H63L72 95H28Z" fill="#ffffff"/>
-<path d="M44 95V79A6 6 0 0 1 56 79V95Z" fill="#1c2350"/>
-<path d="M33 45Q50 20 67 45Z" fill="#ffe14a"/>
-<g transform="translate(50 40)">
-<g transform="rotate(20)">
-<path d="M-3 0V-38H13V-10H3V0Z" fill="#ffffff"/>
-<path d="M5 -36V-12M-1 -24H11" fill="none" stroke="#1c2350" stroke-width="2.5"/>
+<g fill="#ffffff" stroke-linecap="round" stroke-linejoin="round">
+<path d="M42 58H58L66 94H34Z"/>
+<g transform="translate(50 42)">
+<g transform="rotate(45)">
+<rect x="-7" y="-42" width="14" height="34" rx="2"/>
 </g>
-<g transform="rotate(110)">
-<path d="M-3 0V-38H13V-10H3V0Z" fill="#ffffff"/>
-<path d="M5 -36V-12M-1 -24H11" fill="none" stroke="#1c2350" stroke-width="2.5"/>
+<g transform="rotate(135)">
+<rect x="-7" y="-42" width="14" height="34" rx="2"/>
 </g>
-<g transform="rotate(200)">
-<path d="M-3 0V-38H13V-10H3V0Z" fill="#ffffff"/>
-<path d="M5 -36V-12M-1 -24H11" fill="none" stroke="#1c2350" stroke-width="2.5"/>
+<g transform="rotate(225)">
+<rect x="-7" y="-42" width="14" height="34" rx="2"/>
 </g>
-<g transform="rotate(290)">
-<path d="M-3 0V-38H13V-10H3V0Z" fill="#ffffff"/>
-<path d="M5 -36V-12M-1 -24H11" fill="none" stroke="#1c2350" stroke-width="2.5"/>
+<g transform="rotate(315)">
+<rect x="-7" y="-42" width="14" height="34" rx="2"/>
 </g>
-<circle cx="0" cy="0" r="6" fill="#ffe14a"/>
+<circle cx="0" cy="0" r="5"/>
 </g>
 </g>
 </svg>

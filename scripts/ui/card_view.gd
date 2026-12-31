@@ -133,7 +133,7 @@ func _draw_card() -> void:
 	var texts := {} if brief else fit_effect(card, FULL.x - 16, 112, 16, 12)
 	var top: float = FULL.y if brief else FULL.y - 28 - texts.height
 	_draw_art(Rect2(0, 0, FULL.x, top), shade)
-	var tag := Color(Style.ROSE if dark else Style.PAPER) * shade
+	var tag := Color(Style.NIGHT if dark else Style.PAPER) * shade
 	var number := Style.PAPER if dark else Style.INK
 	if power != card.power:
 		tag = (UP if power > card.power else DOWN) * shade
@@ -179,7 +179,7 @@ func _draw_wide() -> void:
 	var art := Rect2(0, 0, 100 if big else 56, size.y)
 	_draw_art(art, shade)
 	var unit := 1.0 if big else 0.8
-	Style.smooth(self, [Vector2.ZERO, Vector2(48, 0) * unit, Vector2(39, 36) * unit, Vector2(0, 36) * unit], Style.ROSE if dark else Style.PAPER)
+	Style.smooth(self, [Vector2.ZERO, Vector2(48, 0) * unit, Vector2(39, 36) * unit, Vector2(0, 36) * unit], Style.NIGHT if dark else Style.PAPER)
 	draw_string(Style.TITLE, Vector2(0, 30 * unit), str(power), HORIZONTAL_ALIGNMENT_CENTER, 42 * unit, int(33 * unit), Style.PAPER if dark else Style.INK)
 	if show_cost:
 		var at := Vector2(22, size.y - 22 * unit) if big else Vector2(18, size.y - 18)
@@ -291,9 +291,9 @@ func _draw_unit() -> void:
 		_draw_back(Rect2(14, 2, size.x - 28, size.y - 4))
 		return
 	var shade := Color(0.72, 0.9, 1.0) if status == "Figée" else Color.WHITE
-	Style.gradient(self, shape, (Color("5a0f4a") if dark else Color("2f9df5")) * shade, (Color("d02a68") if dark else Color("9fe2ff")) * shade)
-	var top := 17.0 if status != "" else 2.0
-	var side := size.y - 21 - top
+	draw_colored_polygon(shape, Style.accent(CardDB.SHADOW if dark else CardDB.ALLIANCE) * shade)
+	var top := 18.0 if status != "" else 5.0
+	var side := size.y - 24 - top
 	draw_texture_rect(_art, Rect2((size.x - side) / 2 + 3, top, side, side), false, shade)
 	if status != "":
 		draw_colored_polygon(Style.slanted(Rect2(3, 0, size.x - 6, 17)), Color(Style.INK, 0.85))
@@ -302,7 +302,7 @@ func _draw_unit() -> void:
 	draw_colored_polygon([Vector2(-slant + 3, size.y - 21), Vector2(size.x - slant + 3, size.y - 21), Vector2(size.x - slant, size.y), Vector2(-slant, size.y)], Color(Style.INK, 0.88))
 	var short: String = "Hyde" if title == "Mister Hyde" else SHORT.get(id, title)
 	draw_string(Style.BODY, Vector2(36, size.y - 5), short, HORIZONTAL_ALIGNMENT_CENTER, size.x - 42, Style.fit(Style.BODY, short, 14, size.x - 44), Style.PAPER)
-	var tag := Style.ROSE if dark else Style.PAPER
+	var tag := Style.NIGHT if dark else Style.PAPER
 	var ink := Style.PAPER if dark else Style.INK
 	if power != card.power:
 		tag = UP if power > card.power else DOWN

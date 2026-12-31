@@ -1,11 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="-4 -4 108 108">
-<g stroke="#1c2350" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
-<path d="M44 26C42 14 50 8 60 6L62 14C56 16 56 20 57 27Z" fill="#5bd66a"/>
-<ellipse cx="24" cy="58" rx="18" ry="29" fill="#f39a1f"/>
-<ellipse cx="76" cy="58" rx="18" ry="29" fill="#f39a1f"/>
-<ellipse cx="50" cy="58" rx="25" ry="33" fill="#ffab3d"/>
-<path d="M26 44L44 54L28 59ZM74 44L56 54L72 59Z" fill="#1c2350" stroke="none"/>
-<path d="M22 66L34 70L40 66L47 72L54 66L61 71L68 66L78 66Q70 86 50 86Q30 86 22 66Z" fill="#1c2350" stroke="none"/>
-<path d="M46 60L50 54L54 60Z" fill="#1c2350" stroke="none"/>
+<mask id="cavalier" maskUnits="userSpaceOnUse" x="-4" y="-4" width="108" height="108">
+<g fill="#ffffff" stroke-linecap="round" stroke-linejoin="round">
+<path d="M46 26C44 16 50 10 60 8L62 16C56 18 55 22 56 26C80 18 94 36 92 58C90 82 74 92 50 90C26 92 10 82 8 58C6 36 20 18 46 26Z"/>
 </g>
+<g fill="#000000" stroke-linecap="round" stroke-linejoin="round">
+<path d="M26 44L42 54L28 58ZM74 44L58 54L72 58Z"/>
+<path d="M22 66L34 70L42 66L50 72L58 66L66 70L78 66Q70 82 50 82Q30 82 22 66Z"/>
+</g>
+</mask>
+<rect x="-4" y="-4" width="108" height="108" fill="#ffffff" mask="url(#cavalier)"/>
 </svg>

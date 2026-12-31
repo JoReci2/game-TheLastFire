@@ -1,30 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="-4 -4 108 108">
-<g stroke="#1c2350" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
-<path d="M50 2V30" fill="none" stroke="#ffffff" stroke-width="3"/>
+<g fill="#ffffff" stroke-linecap="round" stroke-linejoin="round">
+<ellipse cx="50" cy="64" rx="17" ry="20"/>
+<circle cx="50" cy="38" r="11"/>
+<path d="M50 4V30" fill="none" stroke="#ffffff" stroke-width="4"/>
 <g transform="translate(50 0) scale(-1 1)">
-<path d="M10 46L28 30L36 10" fill="none" stroke="#1c2350" stroke-width="12"/>
-<path d="M10 46L28 30L36 10" fill="none" stroke="#ffffff" stroke-width="4"/>
-<path d="M12 54L34 46L46 32" fill="none" stroke="#1c2350" stroke-width="12"/>
-<path d="M12 54L34 46L46 32" fill="none" stroke="#ffffff" stroke-width="4"/>
-<path d="M12 60L34 66L44 82" fill="none" stroke="#1c2350" stroke-width="12"/>
-<path d="M12 60L34 66L44 82" fill="none" stroke="#ffffff" stroke-width="4"/>
-<path d="M8 66L24 80L28 95" fill="none" stroke="#1c2350" stroke-width="12"/>
-<path d="M8 66L24 80L28 95" fill="none" stroke="#ffffff" stroke-width="4"/>
+<path d="M8 46L28 34L34 16M12 56L34 48L44 34M12 64L34 68L42 84M8 72L22 82L24 96" fill="none" stroke="#ffffff" stroke-width="6"/>
 </g>
 <g transform="translate(50 0) scale(1 1)">
-<path d="M10 46L28 30L36 10" fill="none" stroke="#1c2350" stroke-width="12"/>
-<path d="M10 46L28 30L36 10" fill="none" stroke="#ffffff" stroke-width="4"/>
-<path d="M12 54L34 46L46 32" fill="none" stroke="#1c2350" stroke-width="12"/>
-<path d="M12 54L34 46L46 32" fill="none" stroke="#ffffff" stroke-width="4"/>
-<path d="M12 60L34 66L44 82" fill="none" stroke="#1c2350" stroke-width="12"/>
-<path d="M12 60L34 66L44 82" fill="none" stroke="#ffffff" stroke-width="4"/>
-<path d="M8 66L24 80L28 95" fill="none" stroke="#1c2350" stroke-width="12"/>
-<path d="M8 66L24 80L28 95" fill="none" stroke="#ffffff" stroke-width="4"/>
+<path d="M8 46L28 34L34 16M12 56L34 48L44 34M12 64L34 68L42 84M8 72L22 82L24 96" fill="none" stroke="#ffffff" stroke-width="6"/>
 </g>
-<ellipse cx="50" cy="66" rx="19" ry="22" fill="#ffffff"/>
-<circle cx="50" cy="40" r="12" fill="#ffffff"/>
-<path d="M50 54L58 64L50 72L42 64ZM50 72L56 81H44Z" fill="#ff2e63" stroke="none"/>
-<circle cx="46" cy="38" r="2.5" fill="#1c2350" stroke="none"/>
-<circle cx="54" cy="38" r="2.5" fill="#1c2350" stroke="none"/>
 </g>
 </svg>

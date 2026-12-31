@@ -1,23 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="-4 -4 108 108">
-<g stroke="#1c2350" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
-<g transform="rotate(-66 50 78)">
-<path d="M50 80C34 62 36 44 50 30C64 44 66 62 50 80Z" fill="#dfe6f5"/>
-</g>
-<g transform="rotate(66 50 78)">
-<path d="M50 80C34 62 36 44 50 30C64 44 66 62 50 80Z" fill="#dfe6f5"/>
-</g>
-<g transform="rotate(-34 50 78)">
-<path d="M50 80C30 56 34 24 50 8C66 24 70 56 50 80Z" fill="#ffffff"/>
-<path d="M50 74C45 60 46 46 50 36C54 46 55 60 50 74Z" fill="#ff8fae" stroke="none"/>
-</g>
-<g transform="rotate(34 50 78)">
-<path d="M50 80C30 56 34 24 50 8C66 24 70 56 50 80Z" fill="#ffffff"/>
-<path d="M50 74C45 60 46 46 50 36C54 46 55 60 50 74Z" fill="#ff8fae" stroke="none"/>
-</g>
-<g transform="rotate(0 50 78)">
-<path d="M50 80C30 56 34 24 50 8C66 24 70 56 50 80Z" fill="#ffffff"/>
-<path d="M50 74C45 60 46 46 50 36C54 46 55 60 50 74Z" fill="#ff8fae" stroke="none"/>
-</g>
-<path d="M50 70C62 70 70 78 72 92H28C30 78 38 70 50 70Z" fill="#ffe14a"/>
+<g fill="#ffffff" stroke-linecap="round" stroke-linejoin="round">
+<path d="M50 12C66 32 66 58 50 80C34 58 34 32 50 12Z"/>
+<path d="M12 34C32 38 42 54 44 80C22 76 10 58 12 34Z"/>
+<path d="M88 34C68 38 58 54 56 80C78 76 90 58 88 34Z"/>
+<rect x="34" y="86" width="32" height="7" rx="3.5"/>
 </g>
 </svg>
