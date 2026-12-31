@@ -5,12 +5,21 @@ extends RefCounted
 
 const DEFAULT_PATH := "user://progression.json"
 
+enum Mode { TRAINING, CASUAL, RANKED }  ## Entraînement, Décontracté, Compétitif
+const XP_MODES: Array[Mode] = [Mode.TRAINING, Mode.CASUAL]  ## modes qui rapportent de l'expérience
+const XP_WIN := 100
+const XP_LOSS := 40
+const XP_FIRST_LEVEL := 100  ## pour passer du niveau 1 au niveau 2
+const XP_LEVEL_STEP := 50    ## chaque niveau demande un peu plus que le précédent
+const XP_MAX := 1_000_000_000
+
 var path: String
 var level := AiPlayer.Level.EASY  ## difficulté choisie
 var timed := true   ## matchs avec chrono
 var look := ""      ## héros qui représente le joueur, ou "" pour suivre le camp tiré au sort
 var played := 0
 var won := 0
+var xp := 0          ## expérience totale, dont se déduit le niveau du joueur
 var music := 6      ## volumes de 0 à 10
 var effects := 8
 var muted := false
@@ -21,11 +30,28 @@ func _init(save_path := DEFAULT_PATH) -> void:
 	_load()
 
 
-func record_match(victory: bool) -> void:
+## Enregistre un match terminé et renvoie l'expérience gagnée.
+func record_match(victory: bool, mode: Mode) -> int:
 	played += 1
 	if victory:
 		won += 1
+	var gain := 0
+	if mode in XP_MODES:
+		gain = XP_WIN if victory else XP_LOSS
+		xp = mini(xp + gain, XP_MAX)
 	save()
+	return gain
+
+
+## Niveau du joueur pour une expérience totale : {"level", "into" (déjà acquis dans ce niveau), "needed" (pour le suivant)}.
+static func level_at(total: int) -> Dictionary:
+	var reached := 1
+	var needed := XP_FIRST_LEVEL
+	while total >= needed:
+		total -= needed
+		reached += 1
+		needed += XP_LEVEL_STEP
+	return {"level": reached, "into": total, "needed": needed}
 
 
 func set_level(value: int) -> void:
@@ -55,7 +81,7 @@ func save() -> void:
 	if file == null:
 		push_warning("Progression non sauvegardée : %s" % error_string(FileAccess.get_open_error()))
 		return
-	file.store_string(JSON.stringify({"version": 5, "level": level, "timed": timed, "look": look, "played": played, "won": won,
+	file.store_string(JSON.stringify({"version": 6, "level": level, "timed": timed, "look": look, "played": played, "won": won, "xp": xp,
 		"music": music, "effects": effects, "muted": muted}))
 
 
@@ -73,6 +99,8 @@ func _load() -> void:
 	look = _hero(data.get("look", ""))
 	played = maxi(0, _number(data, "played"))
 	won = maxi(0, _number(data, "won"))
+	# Une sauvegarde d'avant l'expérience compte les matchs déjà joués, tous à l'entraînement.
+	xp = clampi(_number(data, "xp", won * XP_WIN + maxi(0, played - won) * XP_LOSS), 0, XP_MAX)
 	music = clampi(_number(data, "music", music), 0, 10)
 	effects = clampi(_number(data, "effects", effects), 0, 10)
 	muted = data.get("muted", false) is bool and data.get("muted", false)

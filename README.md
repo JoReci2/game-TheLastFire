@@ -9,6 +9,9 @@ Ouvrir `project.godot` avec [Godot 4.8](https://godotengine.org/download/macos/)
 
 Dans Jouer, « Changer d'apparence » choisit le héros que l'adversaire voit pendant le match, parmi les 40.
 
+Chaque match terminé rapporte de l'expérience en Entraînement, et plus tard en Décontracté : 100 XP pour une victoire, 40 pour une défaite.
+Le niveau du joueur montre sa progression et ne débloque rien.
+
 ## Tester
 
 ```sh
@@ -51,7 +54,7 @@ lancement, macOS la bloque. Il faut alors l'autoriser dans Réglages Système > 
   l'économie et les chronos : constantes de `match_state.gd`.
 - Ajouter ou changer un effet : le texte et le type (`buff` ou `debuff`) sont dans `card_db.gd`, la règle dans `match_state.gd` (`_arrive` pour un effet
   à l'arrivée, `power_of` pour un effet permanent), l'intérêt pour l'ordinateur dans `ai_player.gd`.
-- `scripts/core/progress.gd` : niveau choisi, apparence, chrono, résultats et volumes, conservés d'un match à l'autre.
+- `scripts/core/progress.gd` : difficulté choisie, apparence, chrono, résultats, expérience et volumes, conservés d'un match à l'autre.
 - `scripts/ui/` : écrans et animations. La charte (couleurs, polices, décors) est dans `style.gd`, les effets dans `fx.gd`.
   Les règles avancent tout de suite ; `main.gd` joue ensuite l'animation, puis redessine l'écran.
 - `assets/` : images des cartes et des personnages, polices sous licence libre OFL.

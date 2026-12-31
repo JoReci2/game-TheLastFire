@@ -78,6 +78,8 @@ var score_tweens: Array = [null, null]
 var result_shown := false
 var quit_dialog: ConfirmationDialog
 var progress := Progress.new()
+var mode := Progress.Mode.TRAINING  ## seul mode jouable pour l'instant
+var xp_gain := 0                 ## expérience rapportée par le dernier match
 var looks: Array[String] = ["", ""]  ## héros qui représente chaque joueur pendant le match
 
 
@@ -355,7 +357,7 @@ func _after_action() -> void:
 	foe_wait = FOE_DELAY
 	auto_left = MatchState.RESULT_SECONDS  # l'animation de fin est comprise : le match reste sous 10 minutes
 	if game.phase == MatchState.Phase.OVER:
-		progress.record_match(game.last_result.winner == ME)
+		xp_gain = progress.record_match(game.last_result.winner == ME, mode)
 
 
 func next_round() -> void:
@@ -660,6 +662,8 @@ func show_menu() -> void:
 	for l: Label in [japanese, title]:
 		l.size.x = 1280
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_panel(Rect2(24, 20, 296, 76))
+	screen.add_child(XpBar.create(progress.xp, Rect2(36, 32, 272, 52)))
 	_button("Jouer", Rect2(470, 282, 340, 68), show_play, true)
 	_button("Teams", Rect2(490, 370, 300, 52), show_decks)
 	_button("Paramètres", Rect2(490, 436, 300, 52), show_settings)
@@ -690,7 +694,9 @@ func show_play() -> void:
 		if level == progress.level:
 			_mark_chosen(choice)
 	_label(LEVEL_HINTS[progress.level], Vector2(104, 470), 18, ink, 762)
-	_label("Matchs gagnés : %d sur %d" % [progress.won, progress.played], Vector2(104, 560), 16)
+	screen.add_child(XpBar.create(progress.xp, Rect2(104, 536, 390, 52)))
+	_label("Victoire : +%d XP. Défaite : +%d XP.\nMatchs gagnés : %d sur %d" % [Progress.XP_WIN, Progress.XP_LOSS,
+		progress.won, progress.played], Vector2(536, 534), 16)
 	_button("Retour", Rect2(72, 648, 220, 56), show_menu)
 	_button("Lancer le match", Rect2(590, 640, 310, 66), func() -> void: start_match(progress.timed), true)
 
@@ -1194,7 +1200,7 @@ func _show_result() -> void:
 	if over:
 		lines += "\nLa dernière flamme est à vous." if won else "\nLa dernière flamme vous échappe."
 		if not won and progress.level > AiPlayer.Level.EASY:
-			lines += "\nTrop difficile ? Vous pouvez baisser le niveau dans le menu Jouer."
+			lines += "\nTrop difficile ? Vous pouvez baisser la difficulté dans le menu Jouer."
 	else:
 		lines += "\n%s : +%d braises" % ["Victoire" if won else "Défaite", income.base]
 		if income.kills > 0:
@@ -1205,12 +1211,29 @@ func _show_result() -> void:
 	var details := _label(lines, Vector2(88, 306), 18, Style.INK, 510)
 	panel.size.y = details.get_line_count() * (details.get_line_height() + 3) + 34
 	if over:
+		if xp_gain > 0:
+			_show_xp(panel.position.y + panel.size.y + 14)
 		_button("Rejouer", Rect2(70, 616, 250, 64), start_match.bind(timed), true)
 		_button("Menu", Rect2(346, 624, 160, 50), show_menu)
 	else:
 		_button("Manche suivante", Rect2(70, 616, 290, 64), next_round, true)
 	for i in 5:
 		fx.burst(Vector2(120 + i * 250, 90 + (i % 2) * 420), 10, [Style.SUN, Color.WHITE, Style.accent(deck)], 420)
+
+
+## L'expérience gagnée remplit la barre, et chaque niveau franchi est annoncé.
+func _show_xp(top: float) -> void:
+	_panel(Rect2(62, top, 560, 76))
+	var bar := XpBar.create(progress.xp - xp_gain, Rect2(76, top + 12, 400, 52))
+	screen.add_child(bar)
+	_label("+%d XP" % xp_gain, Vector2(500, top + 20), 26, Style.INK)
+	var level: int = Progress.level_at(progress.xp).level
+	var tween := bar.create_tween()
+	tween.tween_property(bar, "xp", float(progress.xp), 1.2).set_delay(0.7).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	if level > Progress.level_at(progress.xp - xp_gain).level:
+		tween.tween_callback(func() -> void:
+			sound.play("bonus")
+			fx.pop("Niveau %d !" % level, Vector2(342, top), 54, Style.SUN))
 
 
 ## L'unité la plus forte du vainqueur s'affiche en grand à la fin d'une manche.
