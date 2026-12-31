@@ -36,7 +36,7 @@ DECKS. L'Alliance et l'Ombre ont 20 héros chacune. Votre camp est tiré au sort
 
 ## Ce qu'on demande au joueur, selon le choix lié à la carte.
 const ASK := {"enemy": "Choisissez une carte adverse.", "ally": "Choisissez une de vos cartes en jeu.",
-	"discard": "Quelle carte de votre défausse reprenez-vous ?", "mode": "Que fait Alice ?"}
+	"discard": "Quel héros reprenez-vous en main ?", "mode": "Que fait Alice ?"}
 
 
 const LEVEL_HINTS := {

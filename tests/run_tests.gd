@@ -395,8 +395,8 @@ func test_horror() -> void:
 	check(forces(bitten, 1)[1], [9, 4, 3], "la morsure attend une carte de Dracula")
 	calm(bitten, 1, 0, 0)
 	check(forces(bitten, 1)[1], [9, 3, 3], "la morsure continue")
-	check(forces(duel(0, "van_helsing", [], ["dracula"]), 0)[0], [8], "Van Helsing face à l'Horreur")
-	check(forces(duel(0, "van_helsing", [], ["loki"]), 0)[0], [4], "Van Helsing sans Horreur")
+	check(forces(duel(0, "van_helsing", [], ["dracula"]), 0)[0], [8], "Van Helsing face à un monstre")
+	check(forces(duel(0, "van_helsing", [], ["loki"]), 0)[0], [4], "Van Helsing sans monstre")
 	var m := duel(1, "creature", [], [])
 	check(m.score(1), 3, "la Créature sans défausse")
 	m.players[1].discard.assign(["loki", "reine", "silver", "milady", "dorian"])
@@ -427,7 +427,7 @@ func test_horror() -> void:
 	check([m.score(1), m.score(1, 0), m.score(0)], [8, 4, 4], "l'Homme invisible est caché à l'adversaire")
 	m.pass_round(0)
 	m.pass_round(1)
-	check(m.last_result.scores, [8, 8], "il est révélé à la fin")
+	check(m.last_result.scores, [4, 8], "il est révélé à la fin")
 
 
 func test_adventure() -> void:
@@ -445,7 +445,7 @@ func test_adventure() -> void:
 	m.attack(0, m.boards[1][0].uid)
 	check(forces(m, 0), [[2], []], "Nemo coule sa cible")
 	check(forces(duel(0, "dartagnan", ["lupin", "nemo", "cyrano"], []), 0)[0][-1], 10, "d'Artagnan entouré")
-	check(forces(duel(0, "dartagnan", ["robin"], []), 0)[0][-1], 4, "d'Artagnan seul")
+	check(forces(duel(0, "dartagnan", ["robin"], [], -1, {}, 1), 0)[0][-1], 4, "d'Artagnan seul sur sa ligne")
 	check(forces(duel(1, "milady", [], ["dartagnan", "nemo"], 0), 1), [[4], [4, 4]], "Milady et d'Artagnan")
 	check(forces(duel(1, "milady", [], ["golem"]), 1)[0], [4], "Milady sans cible")
 	for case: Array in [[1, 7], [0, 3]]:

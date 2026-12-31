@@ -598,9 +598,9 @@ func power_of(side: int, unit: Dictionary) -> int:
 		"creature":
 			power += mini(4, players[side].discard.size())
 		"van_helsing":
-			power += 4 if _has_horror(foe) else 0
+			power += 4 if _sees_monster(foe) else 0
 		"dartagnan":
-			power += mini(6, 2 * _adventurers(side, unit))
+			power += mini(6, 2 * _comrades(side, unit))
 		"hercule":
 			power += mini(6, 2 * players[side].kills)
 	for ally: Dictionary in boards[side]:
@@ -609,13 +609,13 @@ func power_of(side: int, unit: Dictionary) -> int:
 	return maxi(0, power)
 
 
-func _has_horror(side: int) -> bool:
-	return boards[side].any(func(u: Dictionary) -> bool: return not u.has("hidden") and CardDB.get_card(u.id).family == "horreur")
+func _sees_monster(side: int) -> bool:
+	return boards[side].any(func(u: Dictionary) -> bool: return u.id in CardDB.MONSTERS)
 
 
-func _adventurers(side: int, except: Dictionary) -> int:
-	return boards[side].filter(func(u: Dictionary) -> bool:
-		return not is_same(u, except) and CardDB.get_card(u.id).family == "aventure").size()
+## Les autres cartes de sa ligne.
+func _comrades(side: int, me: Dictionary) -> int:
+	return boards[side].filter(func(u: Dictionary) -> bool: return not is_same(u, me) and u.row == me.row).size()
 
 
 func unit_power(player: int, index: int) -> int:

@@ -76,8 +76,6 @@ static func create_wide(card: Variant, area: Vector2) -> CardView:
 static func describe(card_id: String, name := "") -> String:
 	var card := CardDB.get_card(card_id)
 	var text: String = name if name != "" else card.name
-	if card.family != "":
-		text += " (%s)" % CardDB.FAMILIES[card.family]
 	return text + ("\n%s (%s) : %s" % [card.skill, LABELS[card.kind].to_lower(), card.text] if card.kind != "" else "")
 
 
