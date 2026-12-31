@@ -70,11 +70,11 @@ func choose_purchase(state: MatchState) -> Array[int]:
 
 ## Ce qu'une carte apporte en moyenne, par rapport à la Recrue gratuite qu'elle remplace.
 const VALUES := {
-	"dracula": 6, "van_helsing": 5, "creature": 4, "jekyll": 4, "carmilla": 4, "fantome": 4, "cthulhu": 7, "dorian": 3,
-	"invisible": 2, "cavalier": 7, "quasimodo": 3, "nemo": 3, "dartagnan": 4, "milady": 2, "monte_cristo": 3, "lupin": 4,
-	"holmes": 2, "moriarty": 5, "silver": 9, "cyrano": 3, "quichotte": 4, "alice": 6, "reine": 7, "chapelier": 5,
-	"sorciere": 6, "pinocchio": 3, "chat_botte": 2, "chaperon": 1, "arthur": 6, "merlin": 5, "morgane": 3, "robin": 8,
-	"baba_yaga": 4, "golem": 6, "wukong": 5, "mulan": 5, "meduse": 3, "hercule": 10, "loki": 8, "anubis": 6}
+	"dracula": 7, "van_helsing": 5, "creature": 4, "jekyll": 4, "carmilla": 5, "fantome": 4, "cthulhu": 7, "dorian": 3,
+	"invisible": 2, "cavalier": 6, "quasimodo": 3, "nemo": 4, "dartagnan": 4, "milady": 2, "monte_cristo": 3, "lupin": 4,
+	"holmes": 2, "moriarty": 5, "silver": 6, "cyrano": 5, "quichotte": 4, "alice": 6, "reine": 7, "chapelier": 5,
+	"sorciere": 7, "pinocchio": 3, "chat_botte": 4, "chaperon": 4, "arthur": 6, "merlin": 5, "morgane": 4, "robin": 8,
+	"baba_yaga": 6, "golem": 6, "wukong": 5, "mulan": 5, "meduse": 3, "hercule": 9, "loki": 8, "anubis": 6}
 
 
 func _buy_value(id: String) -> float:
@@ -110,8 +110,28 @@ func _prospects(state: MatchState) -> float:
 	for card in foe.hand:
 		total -= (CardDB.force(card) if card.has("seen") else UNKNOWN_CARD) * 0.7
 	if not foe.passed and not foe.hand.is_empty():
-		total += (2.0 if foe.silenced else 0.0) + (3.0 if foe.cursed else 0.0)
+		total += (2.0 if foe.silenced else 0.0)
+	for side in 2:
+		var sum := 0.0
+		for unit: Dictionary in state.boards[side]:
+			sum += _promise(state, side, unit)
+		total += sum if side == me else -sum
 	return total
+
+
+## Ce qu'une carte en jeu rapportera plus tard à son camp, en Force.
+func _promise(state: MatchState, side: int, unit: Dictionary) -> float:
+	var rival := state.players[1 - side]
+	var coming := 0.0 if rival.passed else rival.hand.size() * 0.6  # toutes les cartes ne seront pas jouées
+	var value := 0.0
+	if side != me and unit.has("hidden"):  # il ne sait pas ce que c'est
+		return 0.0
+	match state._buff(unit):
+		"moriarty": value += coming
+		"silver": value += MatchState.TREASURE * 0.7
+		"baba_yaga": value += CardDB.cost("baba_yaga") * 0.7
+	value -= unit.get("bites", 0) * minf(coming, state.power_of(side, unit))
+	return value
 
 
 ## Essaie une carte de toutes les façons utiles et garde la meilleure : {"index", "row", "choice", "gain", "worth", "cost"}.
@@ -149,10 +169,11 @@ func _risk(state: MatchState) -> float:
 	if state.players[1 - me].passed:
 		return 0.0
 	var worst := 0.0
+	var calm := state.players[1 - me].scared > 0  # le Cavalier sans tête retient les prochaines attaques
 	for uid in state.preys(1 - me):
 		var power := float(state._found_power(uid))
 		worst = maxf(worst, minf(power, UNKNOWN_CARD + 0.5) - floorf(power * MatchState.RIPOSTE))
-	return worst * FEAR
+	return worst * FEAR * (0.3 if calm else 1.0)
 
 
 ## La cible qui améliore le plus son avance, ou 0 si aucune attaque n'en vaut la peine.
@@ -248,7 +269,7 @@ func _wants_to_wait(card: Dictionary) -> bool:
 ## Intérêt à partir duquel un effet mérite d'être joué maintenant.
 func _worthwhile(card: Dictionary) -> float:
 	match card.id:
-		"cthulhu", "sorciere", "cavalier", "cyrano", "chat_botte", "robin": return CardDB.force(card) + 2.0
-		"dracula", "chapelier", "loki", "carmilla", "reine", "van_helsing", "milady", "morgane": return CardDB.force(card) + 1.0
+		"cthulhu", "sorciere", "cyrano", "chat_botte", "robin", "carmilla": return CardDB.force(card) + 2.0
+		"dracula", "chapelier", "loki", "reine", "van_helsing", "milady", "morgane": return CardDB.force(card) + 1.0
 		"quichotte", "dartagnan": return 6.0
 	return 0.5

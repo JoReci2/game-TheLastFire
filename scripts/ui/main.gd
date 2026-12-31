@@ -13,10 +13,8 @@ const FLING := 0.38        ## l'unité détruite quitte la ligne
 const HAND_STEP := 156.0
 const ROW_TOP := {FOE: [142.0, 54.0], ME: [298.0, 384.0]}  ## hauteur des lignes Avant et Arrière
 
-## Les capacités qui ont droit à un plan rapproché, quand elles touchent une autre carte.
-const CLOSE_UPS := {"dracula": ["Morsure", "吸血"], "cthulhu": ["Le grand réveil", "深淵"], "reine": ["Coupez-lui la tête !", "処刑"],
-	"cavalier": ["Coup fatal", "一撃必殺"], "meduse": ["Pétrification", "石化"], "robin": ["Donner aux pauvres", "義賊"],
-	"chapelier": ["L'heure du thé !", "欺瞞"]}
+## Les pouvoirs qui ont droit à un plan rapproché, quand ils touchent une autre carte. Les autres s'annoncent par leur nom.
+const CLOSE_UPS := {"dracula": "吸血", "cthulhu": "深淵", "reine": "処刑", "meduse": "石化", "robin": "義賊", "chapelier": "欺瞞"}
 
 const RULES := """Gagnez 3 manches avant votre adversaire. Une manche se gagne au plus haut total de Force.
 
@@ -26,7 +24,7 @@ COMBAT. Chacun son tour, posez une carte ou passez. Après avoir passé, vous ne
 
 ATTAQUE. Une carte posée à l'avant peut attaquer une carte adverse : la cible perd la Force de l'attaquant, qui perd la moitié de celle de la cible. À 0, une carte est éliminée. À l'arrière, une carte n'attaque pas et reste à l'abri tant que son camp a une carte à l'avant.
 
-HÉROS. Chaque héros a un seul effet : un bonus pour votre camp (étiquette verte) ou un malus pour l'adversaire (étiquette rose). Aucune carte ne vous pénalise.
+HÉROS. Chaque héros a un pouvoir unique : un bonus pour votre camp (étiquette verte) ou un malus pour l'adversaire (étiquette rose). Aucune carte ne vous pénalise.
 
 GARDER. Jusqu'à 3 héros achetés et non joués restent pour la manche suivante. Jekyll en profite pour devenir Hyde. Les héros joués, éliminés ou défaussés vont dans votre défausse.
 
@@ -433,12 +431,16 @@ func _status(unit: Dictionary) -> String:
 		return "Sans effet"
 	if unit.has("no_buff"):
 		return "Sans bonus"
-	if unit.has("safe"):
-		return "Intouchable"
+	if unit.has("tiny"):
+		return "Minuscule"
 	if unit.has("hidden"):
 		return "Cachée"
 	if game.is_guarded(unit):
 		return "Protégée"
+	if unit.has("bites"):
+		return "Mordue"
+	if unit.has("scared"):
+		return "Effrayée"
 	return ""
 
 
@@ -496,10 +498,12 @@ func _animate_play(side: int, index: int, row: int, before: Array[Dictionary], c
 	var at := FLIGHT
 	touched = touched or not gone.is_empty() or not turned.is_empty()
 	var played := game._find(last_uid)
-	if touched and CLOSE_UPS.has(card.id) and not (not played.is_empty() and played.unit.has("muted")):
+	var active: bool = CardDB.is_hero(card.id) and not masked and not (not played.is_empty() and played.unit.has("muted"))
+	var close: bool = active and touched and CLOSE_UPS.has(card.id)
+	if close:
 		_later(at, func() -> void:
 			sound.play("capacite")
-			fx.close_up(card.id, CLOSE_UPS[card.id][0], CLOSE_UPS[card.id][1], CLOSE_UP))
+			fx.close_up(card.id, CardDB.get_card(card.id).skill, CLOSE_UPS[card.id], CLOSE_UP))
 		at += CLOSE_UP
 	if not gone.is_empty() or not turned.is_empty():
 		_later(at, _strike.bind(gone))
@@ -508,6 +512,8 @@ func _animate_play(side: int, index: int, row: int, before: Array[Dictionary], c
 	for view: CardView in turned:
 		old_places[view] = _center(view)
 	_later(at, _land.bind(index if side == ME else -1, to, before, turned.values(), old_places.values()))
+	if active and not close:
+		_later(at, func() -> void: fx.pop(CardDB.get_card(card.id).skill, to + Vector2(0, 14), 28, Style.SUN, 1.1))
 
 
 ## L'attaquant bondit sur sa cible, puis l'écran montre les Forces restantes.
@@ -1232,7 +1238,7 @@ func show_combat(entering := false) -> void:
 		if kind != "":
 			hint = "" if kind in ["mode", "discard"] else ASK[kind]
 		elif selected >= 0:
-			hint = "Avant : attaque. Arrière : abri."
+			hint = _row_hint(game.players[ME].hand[selected].id)
 		if not preys.is_empty():
 			hint = "Choisissez une cible à attaquer."
 	var foe_seen := game.players[FOE].hand.filter(func(c: Dictionary) -> bool: return c.has("seen") and not game.players[FOE].passed)
@@ -1271,8 +1277,8 @@ func show_combat(entering := false) -> void:
 	_side_controls()
 	if kind == "mode":
 		_question(ASK.mode, 150)
-		_button("+3 Force", Rect2(230, 124, 220, 58), answer.bind(0), true)
-		_button("Piocher 1 carte", Rect2(480, 124, 260, 58), answer.bind(1), true)
+		_button("Grandir : +3", Rect2(230, 124, 220, 58), answer.bind(0), true)
+		_button("Rapetisser", Rect2(480, 124, 260, 58), answer.bind(1), true)
 	elif kind == "discard":
 		var lines := ceili(choices.size() / 6.0)
 		_question(ASK.discard, 58 + lines * 88)
@@ -1286,6 +1292,15 @@ func show_combat(entering := false) -> void:
 			card.tooltip_text = ""
 			_read_on_hover(card, "Dans votre défausse")
 			screen.add_child(card)
+
+
+## Ce que chaque ligne permet à la carte choisie.
+func _row_hint(id: String) -> String:
+	if game.players[ME].scared > 0 and id != "golem":
+		return "Terreur : cette carte n'osera pas attaquer."
+	if id == "nemo" and not game.players[ME].silenced:
+		return "Nemo attaque depuis les deux lignes."
+	return "Avant : attaque. Arrière : abri."
 
 
 ## La fiche montre la carte survolée, puis revient à la carte choisie ou à la dernière jouée.
@@ -1399,6 +1414,8 @@ func _show_result() -> void:
 		lines += "\n%s : +%d braises" % ["Victoire" if won else "Défaite", income.base]
 		if income.kills > 0:
 			lines += "\nCartes éliminées : +%d" % income.kills
+		if income.treasure > 0:
+			lines += "\nLe trésor de Silver : +%d" % income.treasure
 		lines += "\nRéserve : %d braises" % game.players[ME].embers
 		lines += "\nCartes gardées : %s" % _names(game.players[ME].kept.map(func(c: Dictionary) -> String: return c.id))
 	var panel := _panel(Rect2(62, 290, 560, 290))
