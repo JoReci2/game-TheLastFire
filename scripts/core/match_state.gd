@@ -1,7 +1,7 @@
 class_name MatchState
 extends RefCounted
 ## Règles d'un match, sans aucune dépendance à l'affichage.
-## Toute action passe par ban(), buy(), play() et pass_round(), qui refusent les coups
+## Toute action passe par ban(), buy(), play(), attack() et pass_round(), qui refusent les coups
 ## interdits : le futur mode en ligne pourra réutiliser cette classe telle quelle.
 
 enum Phase { BAN, BUY, COMBAT, RESULT, OVER }
@@ -18,6 +18,7 @@ const MAX_EMBERS := 30
 const WIN_INCOME := 12
 const LOSS_INCOME: Array[int] = [8, 10]
 const KILL_REWARD := 1
+const RIPOSTE := 0.5           ## part de la Force de la cible que perd l'attaquant
 const MAX_KILL_REWARD := 3
 
 const BUY_SECONDS := 25.0
@@ -35,6 +36,7 @@ var round_number := 1
 var turn := 0
 var starter := 0
 var first_passer := -1
+var attacker := 0              ## uid de la carte qui vient d'arriver à l'avant et peut attaquer, sinon 0
 var plays := 0                 ## cartes jouées dans la manche
 var last_result := {}
 var _next_uid := 1
@@ -66,7 +68,7 @@ func copy_for(viewer: int, seed_value: int) -> MatchState:
 			card.clear()
 			card.id = CardDB.RECRUIT
 	m.boards = boards.duplicate(true)
-	for key: String in ["phase", "round_number", "turn", "starter", "first_passer", "plays", "_next_uid"]:
+	for key: String in ["phase", "round_number", "turn", "starter", "first_passer", "attacker", "plays", "_next_uid"]:
 		m.set(key, get(key))
 	return m
 
@@ -102,6 +104,7 @@ func _start_buy() -> void:
 	phase = Phase.BUY
 	boards = [[], []]
 	first_passer = -1
+	attacker = 0
 	plays = 0
 	for p in players:
 		p.hand = []
@@ -176,14 +179,14 @@ func _take(p: PlayerState, id: String) -> void:
 
 func can_play(player: int, hand_index: int) -> bool:
 	var p := players[player]
-	if phase != Phase.COMBAT or turn != player or p.passed:
+	if phase != Phase.COMBAT or turn != player or p.passed or attacker != 0:
 		return false
 	return hand_index >= 0 and hand_index < p.hand.size()
 
 
 func can_pass(player: int) -> bool:
 	var p := players[player]
-	return phase == Phase.COMBAT and turn == player and not p.passed
+	return phase == Phase.COMBAT and turn == player and not p.passed and attacker == 0
 
 
 ## Ce que le joueur doit désigner pour jouer cette carte. Une carte en jeu est désignée par son uid, une carte de la
@@ -228,6 +231,7 @@ func _worth_aiming(effect: String, side: int, unit: Dictionary) -> bool:
 
 
 ## choice : une valeur de options(), ou null quand il n'y a rien à désigner.
+## Une carte posée à l'avant peut ensuite attaquer : le tour continue alors jusqu'à attack().
 func play(player: int, hand_index: int, row: int, choice: Variant = null) -> bool:
 	if not can_play(player, hand_index) or row not in [FRONT, BACK]:
 		return false
@@ -248,8 +252,61 @@ func play(player: int, hand_index: int, row: int, choice: Variant = null) -> boo
 	if not unit.has("muted"):
 		_arrive(player, unit, choice)
 	plays += 1
+	if row == FRONT and _index(player, unit) >= 0 and power_of(player, unit) > 0 and not preys(player).is_empty():
+		attacker = unit.uid
+	else:
+		_after(player)
+	return true
+
+
+# --- Attaquer ----------------------------------------------------------------------
+
+## Les cartes adverses qu'on peut attaquer. L'avant abrite l'arrière ; une attaque compte comme un effet adverse.
+func preys(player: int) -> Array[int]:
+	var foe := 1 - player
+	var sheltered: bool = boards[foe].any(func(u: Dictionary) -> bool: return u.row == FRONT)
+	var list: Array[int] = []
+	for unit: Dictionary in boards[foe]:
+		if (unit.row == FRONT or not sheltered) and _can_target(player, foe, unit) and _buff(unit) != "dorian" and power_of(foe, unit) > 0:
+			list.append(unit.uid)
+	return list
+
+
+## La carte qui vient d'arriver attaque « prey », ou renonce avec 0. Le tour se termine ensuite.
+func attack(player: int, prey: int) -> bool:
+	if phase != Phase.COMBAT or turn != player or attacker == 0 or (prey != 0 and prey not in preys(player)):
+		return false
+	if prey != 0:
+		_fight(player, prey)
+	attacker = 0
 	_after(player)
 	return true
+
+
+## Ce que donnerait une attaque : {"left": Force restante de la cible, "loss": Force perdue par l'attaquant}.
+func forecast(player: int, prey: int) -> Dictionary:
+	var trial := copy_for(player, 0)
+	trial._fight(player, prey)
+	var target := trial._find(prey)
+	var mine := trial._find(attacker)
+	return {"left": 0 if target.is_empty() else trial.power_of(target.side, target.unit),
+		"loss": _found_power(attacker) - (0 if mine.is_empty() else trial.power_of(player, mine.unit))}
+
+
+## La cible perd la Force de l'attaquant, qui perd une part de la Force qu'elle avait avant le coup.
+func _fight(player: int, prey: int) -> void:
+	var foe := 1 - player
+	var unit: Dictionary = _find(attacker).unit
+	var target: Dictionary = _aim(player, prey).unit
+	var blow := power_of(player, unit)
+	var riposte := floori(power_of(foe, target) * RIPOSTE)
+	_change(foe, target, -blow)
+	_change(player, unit, -riposte)
+	var fallen := [power_of(foe, target) <= 0, power_of(player, unit) <= 0]
+	if fallen[0]:
+		_eliminate(foe, target, player)
+	if fallen[1]:
+		_eliminate(player, unit, foe)
 
 
 func _uid() -> int:

@@ -8,8 +8,8 @@ enum Level { EASY, NORMAL, HARD }
 ## budget : part des braises qu'il ose dépenser. noise : imprécision de ses achats.
 ## mistakes : fréquence des coups joués sans réfléchir. Il ne triche à aucun niveau.
 const LEVELS := {
-	Level.EASY: {"name": "Facile", "budget": 0.45, "noise": 8.0, "mistakes": 0.65},
-	Level.NORMAL: {"name": "Normal", "budget": 0.65, "noise": 6.0, "mistakes": 0.4},
+	Level.EASY: {"name": "Facile", "budget": 0.45, "noise": 8.0, "mistakes": 0.45},
+	Level.NORMAL: {"name": "Normal", "budget": 0.65, "noise": 6.0, "mistakes": 0.2},
 	Level.HARD: {"name": "Difficile", "budget": 1.0, "noise": 1.0, "mistakes": 0.0},
 }
 
@@ -123,34 +123,60 @@ func _best_move(state: MatchState, index: int) -> Dictionary:
 		choices = [null]
 	var before := _lead(state)
 	var base := _prospects(state) - CardDB.force(card) * 0.7
+	var risk := _risk(state)
 	var best := {}
-	for row in _rows(state, card):
+	for row: int in [MatchState.FRONT, MatchState.BACK]:
 		for choice: Variant in choices:
 			var trial := state.copy_for(me, rng.randi())
 			trial.play(me, index, row, choice)
+			if trial.attacker != 0:
+				trial.attack(me, _best_prey(trial))
 			if trial.phase != MatchState.Phase.COMBAT:  # la manche est finie : le résultat est connu
 				trial.phase = MatchState.Phase.COMBAT
 			var gain := _lead(trial) - before
-			var worth := gain + _prospects(trial) - base + rng.randf() * 0.4
+			var worth := gain + _prospects(trial) - base - _risk(trial) + risk + rng.randf() * 0.4
 			if best.is_empty() or worth > best.worth:
 				best = {"index": index, "row": row, "choice": choice, "gain": gain, "worth": worth, "cost": CardDB.cost(id)}
 	return best
 
 
-## Les lignes à essayer : la moins remplie, ou les deux quand l'effet de la carte en dépend.
-func _rows(state: MatchState, card: Dictionary) -> Array[int]:
-	if card.id == "sorciere":
-		return [MatchState.FRONT, MatchState.BACK]
-	var count := [0, 0]
-	for unit: Dictionary in state.boards[me]:
-		count[unit.row] += 1
-	if count[0] == count[1]:
-		return [rng.randi_range(0, 1)]
-	return [MatchState.FRONT if count[0] < count[1] else MatchState.BACK]
+## Part de la prochaine attaque adverse qu'il craint : elle n'est pas certaine.
+const FEAR := 0.6
 
 
-## Renvoie {"pass": true} ou {"index": int, "row": int, "choice": Variant}.
+## Ce que l'adversaire peut espérer gagner en attaquant une de ses cartes avec une carte moyenne.
+func _risk(state: MatchState) -> float:
+	if state.players[1 - me].passed:
+		return 0.0
+	var worst := 0.0
+	for uid in state.preys(1 - me):
+		var power := float(state._found_power(uid))
+		worst = maxf(worst, minf(power, UNKNOWN_CARD + 0.5) - floorf(power * MatchState.RIPOSTE))
+	return worst * FEAR
+
+
+## La cible qui améliore le plus son avance, ou 0 si aucune attaque n'en vaut la peine.
+func _best_prey(state: MatchState) -> int:
+	var best := 0
+	var best_gain := 0.0
+	var before := _lead(state)
+	for uid in state.preys(me):
+		var trial := state.copy_for(me, 0)
+		trial._fight(me, uid)
+		var gain := _lead(trial) - before
+		if gain > best_gain:
+			best_gain = gain
+			best = uid
+	return best
+
+
+## Renvoie {"pass": true}, {"index": int, "row": int, "choice": Variant}, ou {"prey": int} quand sa carte peut attaquer.
 func choose_action(state: MatchState) -> Dictionary:
+	if state.attacker != 0:
+		if rng.randf() < level.mistakes:
+			var preys := state.preys(me)
+			return {"prey": preys[rng.randi_range(0, preys.size() - 1)]}
+		return {"prey": _best_prey(state)}
 	var foe := 1 - me
 	var p := state.players[me]
 	var lead := _lead(state)

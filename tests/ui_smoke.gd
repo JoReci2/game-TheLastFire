@@ -222,6 +222,7 @@ func run() -> void:
 		return
 	Engine.time_scale = 4.0
 	var steps := 0
+	var attacks := 0
 	while main.game.phase != MatchState.Phase.OVER and steps < 6000:
 		steps += 1
 		if main.busy():  # une animation est en cours : l'écran n'accepte pas de coup
@@ -246,6 +247,21 @@ func run() -> void:
 				if main.game.turn != 0:
 					await wait(1)
 					continue
+				if main.game.attacker != 0:
+					await shot("4_attaque")
+					if attacks == 1:
+						await press("Ne pas attaquer")
+					else:
+						await click(find(CardView, func(c: CardView) -> bool: return c.targetable)[0])
+					attacks += 1
+					if main.game.attacker != 0:
+						printerr("L'attaque n'a pas été prise en compte")
+						quit(1)
+						return
+					if attacks == 1 and main.busy():
+						await wait(6)
+						await shot("4_attaque_bond")
+					continue
 				if main.game.players[1].passed and main.game.score(0) > main.game.score(1):
 					await press("Passer")
 					continue
@@ -263,6 +279,7 @@ func run() -> void:
 					printerr("Aucune ligne proposée")
 					quit(1)
 					return
+				await shot("4_ligne")
 				await click(rows[steps % rows.size()])
 				if main.chosen_row >= 0:
 					await answer_choice()
@@ -301,6 +318,10 @@ func run() -> void:
 			printerr("Bruitage jamais joué : ", id)
 			quit(1)
 			return
+	if attacks < 3:
+		printerr("Trop peu d'attaques à la souris : ", attacks)
+		quit(1)
+		return
 	var ok: bool = main.game.phase == MatchState.Phase.OVER
 	print("Interface : match %s en %d manches" % ["terminé" if ok else "BLOQUÉ", main.game.round_number])
 	quit(0 if ok else 1)

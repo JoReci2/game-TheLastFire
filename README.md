@@ -1,7 +1,7 @@
 # TheLastFire
 
 Jeu de cartes 1v1 inspiré du Gwent, avec une économie entre les manches inspirée de Counter-Strike et Valorant.
-40 héros de légende (livres anciens, contes et mythologies) en deux decks de 20 cartes : l'Alliance (gentils) et l'Ombre (méchants). Le camp est tiré au sort, puis chaque joueur retire jusqu'à 2 cartes du deck adverse. Toutes les cartes sont disponibles dès le départ. Le jeu se joue sur Mac contre l'ordinateur.
+40 héros de légende (livres anciens, contes et mythologies) en deux decks de 20 cartes : l'Alliance (gentils) et l'Ombre (méchants). Le camp est tiré au sort, puis chaque joueur retire jusqu'à 2 cartes du deck adverse. Toutes les cartes sont disponibles dès le départ. Une carte posée à l'avant peut attaquer une carte adverse ; à l'arrière, elle est à l'abri. Le jeu se joue sur Mac contre l'ordinateur.
 
 ## Lancer le jeu
 
@@ -57,6 +57,7 @@ lancement, macOS la bloque. Il faut alors l'autoriser dans Réglages Système > 
   l'économie et les chronos : constantes de `match_state.gd`.
 - Ajouter ou changer un effet : le texte et le type (`buff` ou `debuff`) sont dans `card_db.gd`, la règle dans `match_state.gd` (`_arrive` pour un effet
   à l'arrivée, `power_of` pour un effet permanent), l'intérêt pour l'ordinateur dans `ai_player.gd`.
+- L'attaque directe est dans `match_state.gd` : `play()` pose la carte, puis `attack()` désigne sa cible ou renonce (0). `RIPOSTE` règle la riposte.
 - `scripts/core/progress.gd` : difficulté choisie, apparence, chrono, résultats, expérience et volumes, conservés d'un match à l'autre.
 - Ajouter une récompense : son niveau et son nom sont dans `scripts/core/rewards.gd`, son dessin dans `scripts/ui/reward_art.gd`.
 - `scripts/ui/` : écrans et animations. La charte (couleurs, polices, décors) est dans `style.gd`, les effets dans `fx.gd`.
