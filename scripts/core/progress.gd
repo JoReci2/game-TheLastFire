@@ -16,7 +16,7 @@ const XP_MAX := 1_000_000_000
 var path: String
 var level := AiPlayer.Level.EASY  ## difficulté choisie
 var timed := true   ## matchs avec chrono
-var look := ""      ## héros qui représente le joueur, ou "" pour suivre le camp tiré au sort
+var look := ""      ## héros (ou sa tenue) qui représente le joueur, ou "" pour suivre le camp tiré au sort
 var gear := {"title": "", "frame": "", "back": ""}  ## récompenses portées, "" pour aucune
 var played := 0
 var won := 0
@@ -66,7 +66,7 @@ func set_timed(value: bool) -> void:
 
 
 func set_look(id: String) -> void:
-	look = _hero(id)
+	look = _look(id)
 	save()
 
 
@@ -107,11 +107,11 @@ func _load() -> void:
 	var data: Dictionary = json.data
 	level = clampi(_number(data, "level"), 0, AiPlayer.LEVELS.size() - 1) as AiPlayer.Level
 	timed = not (data.get("timed", true) is bool) or data.get("timed", true)
-	look = _hero(data.get("look", ""))
 	played = maxi(0, _number(data, "played"))
 	won = maxi(0, _number(data, "won"))
 	# Une sauvegarde d'avant l'expérience compte les matchs déjà joués, tous à l'entraînement.
 	xp = clampi(_number(data, "xp", won * XP_WIN + maxi(0, played - won) * XP_LOSS), 0, XP_MAX)
+	look = _look(data.get("look", ""))  # après l'expérience, dont dépendent les tenues
 	var worn: Variant = data.get("gear")
 	if worn is Dictionary:
 		for kind: String in gear:
@@ -126,8 +126,11 @@ func _number(data: Dictionary, key: String, default := 0) -> int:
 	return int(value) if value is float or value is int else default
 
 
-## L'identifiant d'un héros existant, sinon "".
-func _hero(id: Variant) -> String:
+## L'identifiant d'un héros existant ou d'une tenue déjà obtenue, sinon "". Une tenue trop avancée rend son héros.
+func _look(id: Variant) -> String:
+	if id is String and not Rewards.outfit(id).is_empty():
+		var outfit := Rewards.outfit(id)
+		return id if outfit.level <= player_level() else outfit.hero
 	return id if id is String and CardDB.CARDS.has(id) and CardDB.is_hero(id) else ""
 
 
