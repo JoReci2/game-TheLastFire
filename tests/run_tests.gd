@@ -196,11 +196,13 @@ func test_progress() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	var p := Progress.new(path)
 	check(p.level, AiPlayer.Level.EASY, "réglages de départ")
-	p.record_match(false)
-	p.record_match(true)
+	check(p.record_match(false, Progress.Mode.TRAINING), Progress.XP_LOSS, "une défaite rapporte un peu d'expérience")
+	check(p.record_match(true, Progress.Mode.CASUAL), Progress.XP_WIN, "une victoire en rapporte plus")
 	p.set_level(AiPlayer.Level.HARD)
 	var again := Progress.new(path)
 	check([again.level, again.played, again.won], [AiPlayer.Level.HARD, 2, 1], "réglages relus")
+	check(again.xp, Progress.XP_LOSS + Progress.XP_WIN, "expérience conservée")
+	check([again.record_match(true, Progress.Mode.RANKED), again.xp, again.won], [0, 140, 2], "pas d'expérience en Compétitif")
 	check([again.music, again.effects, again.muted], [6, 8, false], "volumes de départ")
 	again.set_sound(0, 12, true)
 	again = Progress.new(path)
@@ -218,11 +220,20 @@ func test_progress() -> void:
 	check([p.music, p.effects, p.muted], [6, 8, false], "ancien fichier sans volumes")
 	check(p.timed, true, "ancien fichier sans chrono")
 	check([p.level, p.played, p.won], [AiPlayer.Level.NORMAL, 4, 3], "sauvegarde 0.4 reprise")
-	for bad: String in ["{oups", "[]", '{"level": "x", "won": [], "look": 3}', '{"look": "inconnu"}']:
+	check(p.xp, 3 * Progress.XP_WIN + Progress.XP_LOSS, "les anciens matchs comptent dans l'expérience")
+	p.save()
+	check(Progress.new(path).xp, 340, "les anciens matchs ne comptent qu'une fois")
+	for bad: String in ["{oups", "[]", '{"level": "x", "won": [], "look": 3}', '{"look": "inconnu"}', '{"xp": -5}']:
 		FileAccess.open(path, FileAccess.WRITE).store_string(bad)
 		check(Progress.new(path).level, AiPlayer.Level.EASY, "fichier abîmé toléré")
 		check(Progress.new(path).look, "", "apparence inconnue ignorée")
+		check(Progress.new(path).xp, 0, "expérience abîmée ignorée")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+
+func test_levels() -> void:
+	for case: Array in [[0, 1, 0, 100], [99, 1, 99, 100], [100, 2, 0, 150], [249, 2, 149, 150], [250, 3, 0, 200], [2700, 10, 0, 550]]:
+		check(Progress.level_at(case[0]), {"level": case[1], "into": case[2], "needed": case[3]}, "niveau à %d XP" % case[0])
 
 
 # --- Effets ------------------------------------------------------------------------

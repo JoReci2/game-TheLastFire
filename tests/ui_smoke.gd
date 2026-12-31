@@ -246,8 +246,14 @@ func run() -> void:
 		printerr("Écran de fin absent")
 		quit(1)
 		return
-	await wait(40)
+	await wait(130)  # la barre d'expérience se remplit
 	await shot("6_fin")
+	var gained: int = Progress.XP_WIN if main.game.last_result.winner == 0 else Progress.XP_LOSS
+	var bars := find(XpBar, func(_b: XpBar) -> bool: return true)
+	if bars.size() != 1 or int(bars[0].xp) != gained or Progress.new("user://test_ui.json").xp != gained:
+		printerr("Expérience du match incorrecte")
+		quit(1)
+		return
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_ui.json"))
 	print("Bruitages entendus : ", heard.keys())
 	for id: String in ["clic", "choix", "achat", "tampon", "vol", "pose", "passe"]:
