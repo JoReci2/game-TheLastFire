@@ -7,7 +7,7 @@ const FOLDER := "res://assets/sons/"
 const MUSIC := "Musique"
 const EFFECTS := "Effets"
 const EFFECT_NAMES: Array[String] = ["clic", "choix", "retrait", "achat", "tampon", "vol", "pose", "bonus", "malus", "capacite",
-	"destruction", "passe", "chrono", "manche_gagnee", "manche_perdue", "victoire", "defaite"]
+	"destruction", "passe", "chrono", "a_vous", "manche_gagnee", "manche_perdue", "victoire", "defaite"]
 const MUSIC_NAMES: Array[String] = ["menu", CardDB.ALLIANCE, CardDB.SHADOW]
 const STEPS := 10          ## le volume va de 0 à 10
 const VOICES := 10         ## bruitages qui peuvent se superposer

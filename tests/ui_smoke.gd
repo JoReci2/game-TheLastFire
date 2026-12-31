@@ -215,6 +215,10 @@ func run() -> void:
 		if main.busy():  # une animation est en cours : l'écran n'accepte pas de coup
 			await wait(1)
 			continue
+		if main.game.phase == MatchState.Phase.COMBAT and (main.fx.turn != main.game.turn or not main.fx.duel):
+			printerr("L'écran n'indique pas à qui de jouer : ", main.fx.turn, " au lieu de ", main.game.turn)
+			quit(1)
+			return
 		match main.game.phase:
 			MatchState.Phase.BUY:
 				for guard in 6:
@@ -280,7 +284,7 @@ func run() -> void:
 	await shot("7_recompense")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_ui.json"))
 	print("Bruitages entendus : ", heard.keys())
-	for id: String in ["clic", "choix", "achat", "tampon", "vol", "pose", "passe"]:
+	for id: String in ["clic", "choix", "achat", "tampon", "vol", "pose", "passe", "a_vous"]:
 		if not heard.has(id):
 			printerr("Bruitage jamais joué : ", id)
 			quit(1)

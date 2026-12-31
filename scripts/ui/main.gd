@@ -4,6 +4,7 @@ extends Control
 const ME := 0
 const FOE := 1
 const FOE_DELAY := 1.1
+const START_BANNER := 1.5   ## annonce de qui commence la manche
 const FLIGHT := 0.43       ## une carte vole de la main à sa ligne
 const CLOSE_UP := 1.1      ## plan rapproché d'une capacité qui détruit ou retourne une unité
 const FLING := 0.38        ## l'unité détruite quitte la ligne
@@ -19,7 +20,7 @@ const RULES := """Gagnez 3 manches avant votre adversaire. Une manche se gagne a
 
 ACHAT. Dépensez vos braises pour choisir jusqu'à 6 cartes. Les places vides deviennent des Recrues gratuites.
 
-COMBAT. Chacun son tour, posez une carte ou passez. Après avoir passé, vous ne jouez plus de la manche.
+COMBAT. Chacun son tour, posez une carte ou passez. Après avoir passé, vous ne jouez plus de la manche. Le premier à jouer est tiré au sort, puis le vainqueur d'une manche commence la suivante.
 
 HÉROS. Chaque héros a un seul effet : un bonus pour votre camp (étiquette verte) ou un malus pour l'adversaire (étiquette rose). Aucune carte ne vous pénalise.
 
@@ -254,10 +255,14 @@ func confirm_purchase() -> void:
 	clocks = [MatchState.COMBAT_SECONDS, MatchState.COMBAT_SECONDS]
 	_unselect()
 	journal.append("Vous commencez." if game.turn == ME else "L'adversaire commence.")
-	foe_wait = FOE_DELAY
+	foe_wait = FOE_DELAY + START_BANNER  # l'adversaire attend la fin de l'annonce
 	shown_scores = [0.0, 0.0]
 	fx.flash(0.3)
 	show_combat(true)
+	fx.banner("Manche %d" % game.round_number, "Vous commencez" if game.turn == ME else "L'adversaire commence",
+		Style.SUN if game.turn == ME else Style.accent(game.players[FOE].deck_id), game.turn == ME, START_BANNER)
+	if game.turn == ME:
+		sound.play("a_vous")
 
 
 func _unselect() -> void:
@@ -345,6 +350,7 @@ func _do_pass(side: int) -> void:
 	sound.play("passe")
 	fx.pop("Passe", Vector2(520, 383 if side == ME else 140), 54, Color.WHITE)
 	_close_round(_show_changes(before))
+	_call_player(side)
 
 
 func _foe_plays() -> void:
@@ -514,6 +520,14 @@ func _land(hand_index: int, to: Vector2, before: Array[Dictionary], turned: Arra
 		for i in range(hand_index, hand_views.size()):
 			_slide(hand_views[i], Vector2(HAND_STEP, 0), 0.3)
 	_close_round()
+	_call_player(ME if hand_index >= 0 else FOE)
+
+
+## Prévient le joueur que l'adversaire vient de finir son tour.
+func _call_player(who_played: int) -> void:
+	if who_played == FOE and game.phase == MatchState.Phase.COMBAT and game.turn == ME:
+		fx.pop("À vous !", Vector2(484, 262), 56)
+		sound.play("a_vous")
 
 
 ## Fait sauter les gains et pertes au-dessus des cartes. Renvoie vrai si quelque chose a changé.
@@ -948,6 +962,7 @@ func show_buy(entering := false) -> void:
 	ink = Style.text_on(p.deck_id)
 	_bar(FOE, Vector2(34, 10), _kept_text(FOE), ink)
 	_label("Manche %d : composez votre main" % game.round_number, Vector2(34, 48), 36)
+	_label("Vous commencerez le combat." if game.starter == ME else "L'adversaire commencera le combat.", Vector2(610, 62), 20, Style.SUN if ink == Color.WHITE else ink)
 	_label("Éliminées de votre deck : %s.   Du deck adverse : %s." % [_names(p.removed), _names(game.players[FOE].removed)],
 		Vector2(34, 96), 15)
 
@@ -1027,6 +1042,7 @@ func show_combat(entering := false) -> void:
 	fx.duel = true
 	fx.set_score(game.score(ME), game.score(FOE, ME))
 	var my_turn := game.phase == MatchState.Phase.COMBAT and game.turn == ME
+	fx.show_turn(game.turn if game.phase == MatchState.Phase.COMBAT else -1)
 	var kind := _choice_kind() if chosen_row >= 0 else ""
 	var foe_face := _portrait(looks[FOE], Rect2(986, 4, 330, 246), Rect2(0, 150, 900, 671))
 	var my_face := _portrait(looks[ME], Rect2(940, 262, 370, 470), Rect2(0, 90, 900, 1110))
