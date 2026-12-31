@@ -7,6 +7,7 @@ const DEFAULT_PATH := "user://progression.json"
 
 var path: String
 var level := AiPlayer.Level.EASY  ## difficulté choisie
+var timed := true   ## matchs avec chrono
 var played := 0
 var won := 0
 var music := 6      ## volumes de 0 à 10
@@ -31,6 +32,11 @@ func set_level(value: int) -> void:
 	save()
 
 
+func set_timed(value: bool) -> void:
+	timed = value
+	save()
+
+
 func set_sound(music_volume: int, effects_volume: int, silent: bool) -> void:
 	music = clampi(music_volume, 0, 10)
 	effects = clampi(effects_volume, 0, 10)
@@ -43,7 +49,7 @@ func save() -> void:
 	if file == null:
 		push_warning("Progression non sauvegardée : %s" % error_string(FileAccess.get_open_error()))
 		return
-	file.store_string(JSON.stringify({"version": 4, "level": level, "played": played, "won": won,
+	file.store_string(JSON.stringify({"version": 4, "level": level, "timed": timed, "played": played, "won": won,
 		"music": music, "effects": effects, "muted": muted}))
 
 
@@ -57,6 +63,7 @@ func _load() -> void:
 		return
 	var data: Dictionary = json.data
 	level = clampi(_number(data, "level"), 0, AiPlayer.LEVELS.size() - 1) as AiPlayer.Level
+	timed = not (data.get("timed", true) is bool) or data.get("timed", true)
 	played = maxi(0, _number(data, "played"))
 	won = maxi(0, _number(data, "won"))
 	music = clampi(_number(data, "music", music), 0, 10)

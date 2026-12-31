@@ -36,12 +36,18 @@ const ASK := {"enemy": "Choisissez une carte adverse.", "ally": "Choisissez une 
 	"discard": "Quelle carte de votre défausse reprenez-vous ?", "mode": "Que fait Alice ?"}
 
 
+const LEVEL_HINTS := {
+	AiPlayer.Level.EASY: "L'adversaire se trompe souvent et dépense mal ses braises. Idéal pour découvrir le jeu.",
+	AiPlayer.Level.NORMAL: "L'adversaire gère mieux ses braises, mais fait encore des erreurs.",
+	AiPlayer.Level.HARD: "L'adversaire utilise toutes ses braises et ne fait pas de cadeau.",
+}
+
 var game: MatchState
 var ai: AiPlayer
 var timed := true
 var picks: Array[int] = []
 var bans: Array[String] = []
-var shown_deck := CardDB.ALLIANCE  ## deck affiché dans « Les deux decks »
+var shown_deck := CardDB.ALLIANCE  ## deck affiché dans « Les teams »
 var ban_left := 0.0
 var selected := -1
 var chosen_row := -1            ## ligne choisie, en attente d'une cible
@@ -642,21 +648,43 @@ func show_menu() -> void:
 	for l: Label in [japanese, title]:
 		l.size.x = 1280
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_button("Jouer contre l'ordinateur", Rect2(470, 282, 340, 62), start_match.bind(true), true)
+	_button("Jouer", Rect2(470, 282, 340, 68), show_play, true)
+	_button("Teams", Rect2(490, 370, 300, 52), show_decks)
+	_button("Paramètres", Rect2(490, 436, 300, 52), show_settings)
+	_button("Règles", Rect2(490, 502, 300, 52), show_rules)
+	_button("Quitter", Rect2(490, 568, 300, 52), func() -> void: get_tree().quit())
+
+
+## Avant un match : le mode, puis la difficulté.
+func show_play() -> void:
+	game = null
+	_new_screen(Backdrop.create(Backdrop.Mode.ONE, CardDB.ALLIANCE))
+	ink = Style.INK
+	_portrait("arthur", Rect2(890, 150, 440, 587))
+	_label("Jouer", Vector2(60, 28), 48)
+	_panel(Rect2(60, 110, 850, 500))
+	_label("Mode", Vector2(100, 128), 28)
+	_mark_chosen(_button("Entraînement", Rect2(104, 180, 246, 76), show_play))
+	_label("Contre l'ordinateur", Vector2(104, 266), 16, ink, 246)
+	var coming := ["Décontracté", "Compétitif"]
+	for i in coming.size():
+		var left := 362 + i * 258
+		_button(coming[i], Rect2(left, 180, 246, 76), show_play).disabled = true
+		_label("1v1 en ligne, à venir", Vector2(left, 266), 16, ink, 246)
+	_label("Difficulté", Vector2(100, 336), 28)
 	for level: int in AiPlayer.LEVELS:
-		var choice := _button(AiPlayer.LEVELS[level].name, Rect2(470 + level * 116, 366, 108, 44), _choose_level.bind(level))
+		var choice := _button(AiPlayer.LEVELS[level].name, Rect2(104 + level * 258, 388, 246, 64), _choose_level.bind(level))
 		if level == progress.level:
 			_mark_chosen(choice)
-	_button("Jouer sans chrono", Rect2(490, 434, 300, 46), start_match.bind(false))
-	_button("Voir les decks", Rect2(490, 494, 300, 46), show_decks)
-	_button("Comment jouer", Rect2(490, 554, 300, 46), show_rules)
-	_button("Son", Rect2(490, 614, 144, 46), show_sound)
-	_button("Quitter", Rect2(646, 614, 144, 46), func() -> void: get_tree().quit())
+	_label(LEVEL_HINTS[progress.level], Vector2(104, 470), 18, ink, 762)
+	_label("Matchs gagnés : %d sur %d" % [progress.won, progress.played], Vector2(104, 560), 16)
+	_button("Retour", Rect2(72, 648, 220, 56), show_menu)
+	_button("Lancer le match", Rect2(590, 640, 310, 66), func() -> void: start_match(progress.timed), true)
 
 
 func _choose_level(level: int) -> void:
 	progress.set_level(level)
-	show_menu()
+	show_play()
 
 
 func _open_deck(deck: String) -> void:
@@ -682,24 +710,32 @@ func show_rules() -> void:
 	_new_screen(Backdrop.create(Backdrop.Mode.ONE, CardDB.ALLIANCE))
 	ink = Style.INK
 	_portrait("arthur", Rect2(890, 150, 440, 587))
-	_label("Comment jouer", Vector2(60, 28), 48)
+	_label("Règles", Vector2(60, 28), 48)
 	_panel(Rect2(60, 90, 850, 540))
 	_label(RULES, Vector2(82, 104), 16, Style.INK, 810).add_theme_constant_override("line_spacing", -2)
 	_button("Retour", Rect2(72, 648, 220, 56), show_menu, true)
 
 
-func show_sound() -> void:
+func show_settings() -> void:
 	_new_screen(Backdrop.create(Backdrop.Mode.ONE, CardDB.ALLIANCE))
 	ink = Style.INK
 	_portrait("arthur", Rect2(890, 150, 440, 587))
-	_label("Son", Vector2(60, 28), 48)
-	_panel(Rect2(60, 130, 800, 330))
+	_label("Paramètres", Vector2(60, 28), 48)
+	_panel(Rect2(60, 130, 800, 460))
 	_volume_line("Musique", 170, progress.music, func(value: int) -> void: progress.set_sound(value, progress.effects, false))
 	_volume_line("Bruitages", 262, progress.effects, func(value: int) -> void: progress.set_sound(progress.music, value, false))
 	_button("Remettre le son" if progress.muted else "Couper le son", Rect2(100, 370, 260, 56), func() -> void:
 		toggle_mute()
-		show_sound())
+		show_settings())
 	_label("En match, le haut-parleur en haut à droite coupe et remet le son.", Vector2(388, 376), 16, Style.INK, 440)
+	_label("Chrono", Vector2(100, 482), 26, Style.INK)
+	for timer: bool in [true, false]:
+		var choice := _button("Avec" if timer else "Sans", Rect2(290 if timer else 410, 480, 108, 50), func() -> void:
+			progress.set_timed(timer)
+			show_settings())
+		if timer == progress.timed:
+			_mark_chosen(choice)
+	_label("Sans chrono, vous prenez tout votre temps à chaque manche.", Vector2(550, 480), 16, Style.INK, 280)
 	_button("Retour", Rect2(72, 648, 220, 56), show_menu, true)
 
 
@@ -710,7 +746,7 @@ func _volume_line(text: String, top: float, value: int, change: Callable) -> voi
 		change.call(clampi(value + step, 0, Sound.STEPS))
 		_apply_sound()
 		sound.play("choix")
-		show_sound()
+		show_settings()
 	var less := _button("−", Rect2(290, top, 64, 52), set_to.bind(-1))
 	less.disabled = value == 0
 	for i in Sound.STEPS:
@@ -749,18 +785,17 @@ func show_decks() -> void:
 	game = null
 	_new_screen(Backdrop.create(Backdrop.Mode.ONE, shown_deck, 100))
 	ink = Style.text_on(shown_deck)
-	_label("Les deux decks", Vector2(44, 14), 48, Color.WHITE)
+	_label("Les teams", Vector2(44, 14), 48, Color.WHITE)
 	var ids := CardDB.DECKS.keys()
 	for i in ids.size():
 		var tab := _button(CardDB.DECKS[ids[i]].name, Rect2(880 + i * 182, 22, 170, 48), _open_deck.bind(ids[i]))
 		if ids[i] == shown_deck:
 			_mark_chosen(tab)
 	_deck_grid(shown_deck, 124)
-	_button("Jouer", Rect2(1030, 652, 224, 54), start_match.bind(timed), true)
-	_button("Menu", Rect2(856, 654, 150, 50), show_menu)
+	_button("Jouer", Rect2(1030, 652, 224, 54), show_play, true)
+	_button("Retour", Rect2(856, 654, 150, 50), show_menu)
 	_label(CardDB.DECKS[shown_deck].side, Vector2(30, 644), 22)
-	_label("Votre camp est tiré au sort au début de chaque match. Matchs gagnés : %d sur %d" % [progress.won, progress.played],
-		Vector2(30, 682), 16)
+	_label("Votre camp est tiré au sort au début de chaque match.", Vector2(30, 682), 16)
 
 
 func _mark_chosen(choice: Button) -> void:
@@ -1111,7 +1146,7 @@ func _show_result() -> void:
 	if over:
 		lines += "\nLa dernière flamme est à vous." if won else "\nLa dernière flamme vous échappe."
 		if not won and progress.level > AiPlayer.Level.EASY:
-			lines += "\nTrop difficile ? Vous pouvez baisser le niveau dans le menu."
+			lines += "\nTrop difficile ? Vous pouvez baisser le niveau dans le menu Jouer."
 	else:
 		lines += "\n%s : +%d braises" % ["Victoire" if won else "Défaite", income.base]
 		if income.kills > 0:
