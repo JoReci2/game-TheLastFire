@@ -341,7 +341,7 @@ func test_attack_and_effects() -> void:
 	check([forces(m, 1), m.players[1].kills], [[[3], [5]], 0], "le Chaperon rouge survit au coup")
 	m = charge("cthulhu", [["arthur", 0], ["robin", 0]], 1)
 	m.attack(1, m.boards[0][0].uid)
-	check(forces(m, 1), [[8], [3]], "l'effet passe avant l'attaque, Arthur n'aide plus")
+	check(forces(m, 1), [[8], [4]], "l'effet passe avant l'attaque, Arthur n'aide plus")
 	m = combat(["recrue"], ["reine", "recrue"])
 	put(m, 0, "lupin")
 	put(m, 0, "robin", 1)
@@ -412,7 +412,7 @@ func test_horror() -> void:
 	m = duel(1, "fantome", [], [])
 	m.players[0].hand[0].id = "wukong"
 	check([calm(m, 0, 0, 0), m.boards[0].size()], [true, 1], "effet annulé par le Fantôme")
-	check(forces(duel(1, "cthulhu", [], ["golem", "robin", "recrue"]), 1), [[10], [8, 3, 1]], "Cthulhu")
+	check(forces(duel(1, "cthulhu", [], ["golem", "robin", "recrue"]), 1), [[10], [8, 4, 1]], "Cthulhu")
 	m = duel(1, "dorian", ["loki"], [])
 	m._change(1, m.boards[1][1], -3)
 	check(forces(m, 1)[0], [4, 6], "Dorian Gray")
@@ -439,7 +439,7 @@ func test_adventure() -> void:
 	m.players[1].hand.assign([{"id": "dracula"}, {"id": "cthulhu"}, {"id": "recrue"}])
 	check(m.options(1, 0, 0), [m.boards[0][1].uid], "la carte protégée ne se vise pas")
 	calm(m, 1, 1, 0)
-	check(forces(m, 0)[0], [4, 4], "Quasimodo protège")
+	check(forces(m, 0)[0], [5, 4], "Quasimodo protège")
 	m._eliminate(0, m.boards[0][1], 1)
 	check(m.is_guarded(m.boards[0][0]), false, "plus de protection sans lui")
 	m = combat(["nemo", "recrue"], ["recrue"])
@@ -486,8 +486,8 @@ func test_adventure() -> void:
 		m.pass_round(1)
 		var income: Dictionary = m.last_result.income[1]
 		check([income.treasure, m.players[1].embers], [3 if alive else 0, purse + income.base + income.treasure], "le trésor de Silver")
-	check(forces(duel(0, "cyrano", ["robin"], [], 0), 0)[0], [8, 4], "Cyrano")
-	check(forces(duel(0, "cyrano", ["robin"], [], 0, {"bonus": 2}), 0)[0], [10, 6], "Cyrano renforcé par Merlin")
+	check(forces(duel(0, "cyrano", ["robin"], [], 0), 0)[0], [9, 4], "Cyrano")
+	check(forces(duel(0, "cyrano", ["robin"], [], 0, {"bonus": 2}), 0)[0], [11, 6], "Cyrano renforcé par Merlin")
 	check(forces(duel(0, "cyrano", [], []), 0)[0], [4], "Cyrano sans allié")
 	check(forces(duel(0, "quichotte", [], ["hercule"]), 0)[0], [9], "Don Quichotte face à un géant")
 	check(forces(duel(0, "quichotte", [], ["loki"]), 0)[0], [4], "Don Quichotte sans géant")
@@ -499,8 +499,8 @@ func test_tales() -> void:
 		calm(a, 0, 0, 0, case[0])
 		check([a.score(0), a.preys(1).size(), a.options(1, 0, 0).size()], [case[1], case[2], case[2]], "Alice")
 	var m := duel(1, "reine", [], ["robin", "lupin"], 1)
-	check([forces(m, 1), m.players[1].kills, m.players[0].discard], [[[7], [4]], 1, ["lupin"] as Array[String]], "la Reine élimine")
-	check(forces(duel(1, "reine", ["jekyll"], ["robin"]), 1), [[3, 7], [4]], "la Reine épargne son camp")
+	check([forces(m, 1), m.players[1].kills, m.players[0].discard], [[[7], [5]], 1, ["lupin"] as Array[String]], "la Reine élimine")
+	check(forces(duel(1, "reine", ["jekyll"], ["robin"]), 1), [[3, 7], [5]], "la Reine épargne son camp")
 	for s in 20:
 		for case: Array in [["hercule", 5], ["recrue", 1]]:
 			m = combat(["recrue"], ["chapelier", "recrue"])
@@ -516,7 +516,7 @@ func test_tales() -> void:
 		put(m, 0, "recrue")
 		m.turn = 1
 		calm(m, 1, 0, 1)
-		check([m.score(0), m.power_of(0, m.boards[0][0])], [8 + 4 + 2 - 4, 8], "les singes évitent le Golem")
+		check([m.score(0), m.power_of(0, m.boards[0][0])], [8 + 5 + 2 - 4, 8], "les singes évitent le Golem")
 	check(forces(duel(1, "sorciere", [], ["recrue"]), 1)[1], [0], "les singes s'arrêtent à 0")
 	m = combat(["pinocchio", "recrue", "recrue", "recrue"], ["recrue"])
 	calm(m, 0, 0, 0)
@@ -544,17 +544,17 @@ func test_tales() -> void:
 
 func test_legends() -> void:
 	var m := duel(0, "arthur", ["robin", "golem"], [])
-	check(forces(m, 0)[0], [5, 9, 6], "Arthur")
+	check(forces(m, 0)[0], [6, 9, 6], "Arthur")
 	m._eliminate(0, m.boards[0][2], 1)
-	check(forces(m, 0)[0], [4, 8], "Arthur éliminé, sans pénalité")
+	check(forces(m, 0)[0], [5, 8], "Arthur éliminé, sans pénalité")
 	m = combat(["merlin", "robin", "recrue", "arthur"], ["recrue", "recrue"])
 	calm(m, 0, 0, 1)
-	check(m.players[0].hand.map(func(c: Dictionary) -> int: return CardDB.force(c)), [7, 2, 9], "Merlin renforce la main")
+	check(m.players[0].hand.map(func(c: Dictionary) -> int: return CardDB.force(c)), [8, 2, 9], "Merlin renforce la main")
 	calm(m, 1, 0, 0)
 	check(m.pass_round(0), true, "Merlin laisse passer")
-	check(forces(duel(1, "morgane", [], ["robin", "golem", "lupin"], 0), 1), [[5], [2, 8, 3]], "Morgane")
-	check(forces(duel(1, "morgane", [], ["robin"]), 1), [[5], [4]], "Morgane sans discorde à semer")
-	check(forces(duel(0, "robin", ["lupin", "hercule", "nemo"], []), 0)[0], [6, 8, 7, 4], "Robin aide les plus faibles")
+	check(forces(duel(1, "morgane", [], ["robin", "golem", "lupin"], 0), 1), [[5], [3, 8, 3]], "Morgane")
+	check(forces(duel(1, "morgane", [], ["robin"]), 1), [[5], [5]], "Morgane sans discorde à semer")
+	check(forces(duel(0, "robin", ["lupin", "hercule", "nemo"], []), 0)[0], [6, 8, 7, 5], "Robin aide les plus faibles")
 	m = combat(["recrue"], ["baba_yaga", "loki", "reine", "silver", "milady"])
 	m.turn = 1
 	calm(m, 1, 0, 0)
@@ -593,7 +593,7 @@ func test_legends() -> void:
 
 
 func test_supports() -> void:
-	check(forces(duel(0, "robin", ["lupin"], [], -1, {}, 0), 0)[0], [3, 4], "Robin n'aide personne depuis l'avant")
+	check(forces(duel(0, "robin", ["lupin"], [], -1, {}, 0), 0)[0], [3, 5], "Robin n'aide personne depuis l'avant")
 	var m := combat(["cyrano", "recrue"], ["recrue"])
 	put(m, 0, "robin")
 	check([m.options(0, 0, 0).size(), m.options(0, 0, 1).size()], [0, 1], "un soutien ne vise que depuis l'arrière")
@@ -626,6 +626,60 @@ func test_swap_kept() -> void:
 	check([m.swap_kept(0, 3, 0), m.swap_kept(0, 0, 5)], [false, false], "échanges impossibles refusés")
 	m.next_round()
 	check(m.swap_kept(0, 0, 0), false, "trop tard une fois la manche suivante commencée")
+
+
+func test_opening_bonus() -> void:
+	var m := MatchState.new(4)
+	m.ban(0, [])
+	m.ban(1, [])
+	check([m.players[m.starter].embers, m.players[1 - m.starter].embers], [MatchState.START_EMBERS + MatchState.START_BONUS, MatchState.START_EMBERS], "celui qui commence a 2 braises de plus")
+	m.round_number = 2
+	m._start_buy()
+	check(m.players[m.starter].embers, MatchState.START_EMBERS + MatchState.START_BONUS, "une seule fois")
+
+
+func test_lupin_and_anubis() -> void:
+	var m := combat(["lupin", "robin"], ["loki", "recrue", "reine"])
+	calm(m, 0, 0, 0)
+	check(m.players[1].hand.map(func(c: Dictionary) -> String: return c.id), ["loki", "reine"], "Lupin prend la carte la plus faible")
+	m = combat(["recrue"], ["anubis", "recrue"])
+	m.players[1].discard.assign(["reine", "loki"])
+	check([m.options(1, 0, 1), m.options(1, 0, 0)], [[1], []], "Anubis ne reprend qu'un héros à 2 braises ou moins")
+
+
+## Ce que l'écran de fin de manche raconte.
+func test_round_story() -> void:
+	var m := combat(["golem", "recrue"], ["loki", "recrue"])
+	m.play(0, 1, 1)
+	m.play(1, 1, 0)
+	m.attack(1, 0)
+	m.play(0, 0, 0)
+	m.attack(0, m.boards[1][0].uid)
+	m.pass_round(1)
+	check([m.last_result.winner, m.last_result.key.id, m.last_result.key.gap], [0, "golem", 9], "coup décisif, attaque et riposte comprises")
+	check([m.players[0].fallen, m.players[1].fallen], [[] as Array[String], ["recrue"] as Array[String]], "cartes perdues")
+	m = combat(["mulan"], ["recrue"])
+	m.play(0, 0, 1)
+	m.pass_round(1)
+	check(m.last_result.key.gap, 8, "le bonus de fin de Mulan compte")
+	m.next_round()
+	check([m.swings.size(), m.players[1].fallen.size()], [0, 0], "nouvelle manche, nouveau récit")
+
+
+func test_journey() -> void:
+	var path := "user://test_parcours.json"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	var p := Progress.new(path)
+	var lose := p.record_match(false, Progress.Mode.TRAINING, 0, "ombre", [], "", 0)
+	check([lose, p.journey], [Progress.XP_LOSS, 0], "une défaite laisse au même adversaire")
+	check([p.record_match(true, Progress.Mode.TRAINING, 0, "ombre", [], "", 0), p.journey], [Progress.XP_WIN + Journey.BONUS_XP, 1], "adversaire battu")
+	check(Progress.new(path).journey, 1, "parcours conservé")
+	p.restart_journey()
+	check([p.record_match(true, Progress.Mode.TRAINING, 0, "ombre", [], "", 0), p.journey], [Progress.XP_WIN, 1], "le bonus ne se gagne qu'une fois")
+	for i in Journey.STAGES.size():
+		check(Journey.my_deck(i) != CardDB.deck_of(Journey.STAGES[i].id), true, "camps opposés")
+		check(i == 0 or Journey.STAGES[i].level >= Journey.STAGES[i - 1].level, true, "de plus en plus fort")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
 
 func test_challenges() -> void:

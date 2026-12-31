@@ -66,8 +66,8 @@ const CARDS := {
 		"skill": "Intrigue", "kind": "debuff", "text": "Annule le bonus d'une carte adverse."},
 	"monte_cristo": {"name": "Monte-Cristo", "cost": 2, "power": 4, "choice": "",
 		"skill": "Vengeance", "kind": "buff", "text": "+4 si vous avez perdu la manche d'avant."},
-	"lupin": {"name": "Arsène Lupin", "cost": 3, "power": 3, "choice": "",
-		"skill": "Cambriolage", "kind": "debuff", "text": "L'adversaire perd une carte de sa main, au hasard."},
+	"lupin": {"name": "Arsène Lupin", "cost": 4, "power": 3, "choice": "",
+		"skill": "Cambriolage", "kind": "debuff", "text": "L'adversaire perd la carte la plus faible de sa main."},
 	"holmes": {"name": "Sherlock Holmes", "cost": 1, "power": 4, "choice": "",
 		"skill": "Déduction", "kind": "debuff", "text": "Révèle 2 cartes de la main adverse."},
 	"moriarty": {"name": "Moriarty", "cost": 2, "power": 4, "choice": "",
@@ -100,7 +100,7 @@ const CARDS := {
 		"skill": "Le mentor", "kind": "buff", "text": "À l'arrière : +3 à 2 cartes de votre main."},
 	"morgane": {"name": "Morgane", "cost": 2, "power": 5, "choice": "enemy",
 		"skill": "Discorde", "kind": "debuff", "text": "-1 à une carte adverse par autre carte de son camp (max 5)."},
-	"robin": {"name": "Robin des Bois", "cost": 3, "power": 4, "choice": "",
+	"robin": {"name": "Robin des Bois", "cost": 3, "power": 5, "choice": "",
 		"skill": "Donner aux pauvres", "kind": "buff", "text": "À l'arrière : +3 à vos 2 autres cartes les plus faibles."},
 	"baba_yaga": {"name": "Baba Yaga", "cost": 3, "power": 5, "choice": "",
 		"skill": "Isba sur pattes", "kind": "buff", "text": "À la fin de la manche, revient dans votre main."},
@@ -117,7 +117,7 @@ const CARDS := {
 	"loki": {"name": "Loki", "cost": 2, "power": 4, "choice": "",
 		"skill": "Métamorphose", "kind": "buff", "text": "Prend la Force de la carte adverse la plus forte."},
 	"anubis": {"name": "Anubis", "cost": 4, "power": 3, "choice": "discard",
-		"skill": "Maître des morts", "kind": "buff", "text": "À l'arrière : reprenez en main un héros de votre défausse."},
+		"skill": "Maître des morts", "kind": "buff", "text": "À l'arrière : reprenez dans votre défausse un héros à 2 braises ou moins."},
 }
 
 

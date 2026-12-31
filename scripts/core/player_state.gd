@@ -21,6 +21,7 @@ var has_bought := false
 var passed := false
 var spent := 0                 ## braises dépensées cette manche
 var kills := 0                 ## cartes adverses éliminées dans la manche
+var fallen: Array[String] = []    ## ses cartes éliminées dans la manche
 var hunted := 0                ## cartes adverses éliminées dans le match
 var silenced := false          ## Fantôme : la prochaine carte jouée n'aura pas d'effet
 var scared := 0                ## Cavalier sans tête : nombre de cartes à venir qui n'osent pas attaquer

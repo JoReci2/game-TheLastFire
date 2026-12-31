@@ -6,6 +6,7 @@ var card_id := ""
 var title := ""
 var power := 0
 var state := ""      ## « Figée », « Protégée »…
+var side_deck := ""  ## camp de son propriétaire, pour une Recrue
 var heading := ""    ## pourquoi cette carte est affichée
 
 
@@ -13,12 +14,13 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
-func display(id: String, card_name: String, force: int, status: String, reason: String) -> void:
+func display(id: String, card_name: String, force: int, status: String, reason: String, deck := "") -> void:
 	card_id = id
 	title = card_name
 	power = force
 	state = status
 	heading = reason
+	side_deck = deck
 	visible = id != ""
 	queue_redraw()
 
@@ -27,7 +29,8 @@ func _draw() -> void:
 	if card_id == "":
 		return
 	var card := CardDB.get_card(card_id)
-	var dark := CardDB.deck_of(card_id) == CardDB.SHADOW
+	var origin := CardDB.deck_of(card_id)
+	var dark := (origin if origin != "" else side_deck) == CardDB.SHADOW
 	var ink := Style.PAPER if dark else Style.INK
 	var frame := Style.box(Color(Style.NIGHT if dark else Style.PAPER, 0.97), false, 12)
 	frame.border_color = Style.accent(CardDB.SHADOW if dark else CardDB.ALLIANCE)

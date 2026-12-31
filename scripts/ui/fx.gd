@@ -203,16 +203,17 @@ static func outlined(text: String, font_size: int, color: Color, edge: Color, fo
 
 
 ## La carte jouée vole de la main jusqu'à sa place sur la ligne. Celle de l'adversaire part de dos (turn).
-func fly(played: Dictionary, masked: bool, from: Vector2, to: Vector2, seconds: float, back := "", turn := false) -> void:
+func fly(played: Dictionary, masked: bool, from: Vector2, to: Vector2, seconds: float, back := "", turn := false, deck := "") -> void:
 	var card := CardView.create(played)
 	card.masked = masked
 	card.back = back
+	card.side_deck = deck
 	card.face_down = turn
 	card.show_cost = false
 	card.position = from - card.size / 2
 	_keep(card)
 	var end := to - card.size / 2
-	var t := create_tween()
+	var t := card.create_tween()  # s'arrête avec la carte, si on quitte le match en plein vol
 	t.tween_property(card, "position", from.lerp(to, 0.65) - card.size / 2 - Vector2(0, 40), seconds * 0.6).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
 	t.parallel().tween_property(card, "scale", Vector2.ONE * 1.12, seconds * 0.6)
 	t.parallel().tween_property(card, "rotation", 0.1, seconds * 0.6)
@@ -229,6 +230,7 @@ func fly(played: Dictionary, masked: bool, from: Vector2, to: Vector2, seconds: 
 func fling(unit: CardView) -> void:
 	var ghost := CardView.create(unit.id, true)
 	ghost.power = unit.power
+	ghost.side_deck = unit.side_deck
 	var at := unit.get_global_rect().position - global_position
 	ghost.position = at
 	_keep(ghost)
