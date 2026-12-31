@@ -79,6 +79,95 @@ func answer_choice() -> void:
 		_: await click(find(CardView, func(c: CardView) -> bool: return c.targetable)[0])
 
 
+func key(code: Key) -> void:
+	var e := InputEventKey.new()
+	e.keycode = code
+	e.physical_keycode = code
+	e.pressed = true
+	Input.parse_input_event(e)
+	await wait(3)
+
+
+func expect(ok: bool, label: String) -> bool:
+	if not ok:
+		printerr("Incorrect : ", label)
+		quit(1)
+	return ok
+
+
+## Le match guidé, au clavier et à la souris, puis les fenêtres du combat et un défi.
+func run_extras() -> bool:
+	main.start_guided()
+	await wait(45)
+	await shot("8_guide_achat")
+	var tips := func() -> int: return find(Coach, func(_c: Coach) -> bool: return true).size()
+	if not expect(main.game.phase == MatchState.Phase.BUY and tips.call() == 1, "le match guidé commence par l'achat"):
+		return false
+	for i in [0, 2, 3, 5]:
+		await click(find(CardView, func(c: CardView) -> bool: return c.wide)[i])
+	await key(KEY_ENTER)
+	await wait(100)
+	await shot("8_guide_combat")
+	if not expect(main.game.phase == MatchState.Phase.COMBAT and tips.call() == 1, "Entrée valide l'achat"):
+		return false
+	await key(KEY_1)
+	await shot("8_guide_ligne")
+	if not expect(main.selected == 0, "1 choisit la première carte"):
+		return false
+	await key(KEY_ESCAPE)
+	if not expect(main.selected < 0 and not main.quit_dialog.visible, "Échap annule le choix"):
+		return false
+	await key(KEY_1)
+	await key(KEY_DOWN)
+	if not expect(main.game.boards[0].size() == 1 and main.game.boards[0][0].row == MatchState.BACK, "la flèche pose à l'arrière"):
+		return false
+	while main.busy() or main.game.turn != 0:
+		await wait(1)
+	await key(KEY_H)
+	await shot("8_historique")
+	if not expect(main.overlay == "journal", "H ouvre l'historique"):
+		return false
+	main.game.players[0].discard.assign(["robin", "alice", "holmes"])
+	await key(KEY_D)
+	await shot("8_defausse")
+	await key(KEY_ESCAPE)
+	if not expect(main.overlay == "", "Échap ferme la fenêtre"):
+		return false
+	# Fin de manche avec plus de 3 héros en main : on peut échanger une carte gardée.
+	main.game.players[0].hand.assign([{"id": "golem"}, {"id": "arthur"}, {"id": "wukong"}, {"id": "nemo"}, {"id": "mulan"}])
+	main.game.players[1].hand.assign([{"id": "recrue"}])
+	await key(KEY_P)
+	while main.game.phase == MatchState.Phase.COMBAT or main.busy():
+		await wait(1)
+	await wait(40)
+	await shot("8_garder")
+	var spare: String = main.game.players[0].spare[0].id
+	await click(find(CardView, func(c: CardView) -> bool: return c.compact and c.id == spare)[0])
+	if not expect(main.game.players[0].kept[2].id == spare, "échange d'une carte gardée"):
+		return false
+	main.show_menu()
+	await press("Jouer")
+	await press("Défis")
+	await shot("8_defis")
+	await click(find(Button, func(b: Button) -> bool: return b.text == "Relever")[1])
+	if not expect(main.challenge == "premiere_ligne" and main.game.phase == MatchState.Phase.BAN, "un défi démarre"):
+		return false
+	await shot("8_ban_vide")
+	await key(KEY_ENTER)
+	await key(KEY_ENTER)
+	while main.game.turn != 0 or main.busy() or main.game.attacker != 0:
+		await wait(1)
+	await key(KEY_1)
+	await key(KEY_DOWN)
+	if not expect(main.game.boards[0].is_empty(), "l'arrière est interdit par le défi"):
+		return false
+	main.start_match(true, "dos_au_mur")
+	if not expect(main.game.players[1].wins == 2, "Dos au mur"):
+		return false
+	main.show_menu()
+	return true
+
+
 func run() -> void:
 	await wait(10)
 	await shot("0_creation")
@@ -96,7 +185,7 @@ func run() -> void:
 		quit(1)
 		return
 	var entries := find(Button, func(_b: Button) -> bool: return true).map(func(b: Button) -> String: return b.text)
-	if entries != ["Jouer", "Teams", "Paramètres", "Règles", "Quitter"]:
+	if entries != ["Match guidé", "Jouer", "Teams", "Paramètres", "Règles", "Quitter"]:
 		printerr("Menu principal incorrect : ", entries)
 		quit(1)
 		return
@@ -220,7 +309,7 @@ func run() -> void:
 		printerr("Chrono ou difficulté non repris dans le match")
 		quit(1)
 		return
-	var foe_cards := CardDB.deck_cards(main.game.players[1].deck_id)
+	var foe_cards: Array[String] = main.sorted_deck(main.game.players[1].deck_id)
 	for i in [9, 2, 2, 15]:  # la 3e carte est choisie, retirée puis remplacée
 		await click(find(CardView, func(_c: CardView) -> bool: return true)[i])
 	await shot("3_elimination")
@@ -312,7 +401,7 @@ func run() -> void:
 		return
 	await wait(130)  # la barre d'expérience se remplit
 	await shot("6_fin")
-	var gained: int = Progress.XP_WIN if main.game.last_result.winner == 0 else Progress.XP_LOSS
+	var gained: int = Progress.win_xp(AiPlayer.Level.NORMAL) if main.game.last_result.winner == 0 else Progress.XP_LOSS
 	var bars := find(XpBar, func(_b: XpBar) -> bool: return true)
 	if bars.size() != 1 or int(bars[0].xp) != START_XP + gained or Progress.new("user://test_ui.json").xp != START_XP + gained:
 		printerr("Expérience du match incorrecte")
@@ -324,6 +413,10 @@ func run() -> void:
 		quit(1)
 		return
 	await shot("7_recompense")
+	var ok: bool = main.game.phase == MatchState.Phase.OVER
+	var rounds: int = main.game.round_number
+	if not await run_extras():
+		return
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_ui.json"))
 	print("Bruitages entendus : ", heard.keys())
 	for id: String in ["clic", "choix", "achat", "tampon", "vol", "pose", "passe", "a_vous"]:
@@ -335,6 +428,5 @@ func run() -> void:
 		printerr("Trop peu d'attaques à la souris : ", attacks)
 		quit(1)
 		return
-	var ok: bool = main.game.phase == MatchState.Phase.OVER
-	print("Interface : match %s en %d manches" % ["terminé" if ok else "BLOQUÉ", main.game.round_number])
+	print("Interface : match %s en %d manches" % ["terminé" if ok else "BLOQUÉ", rounds])
 	quit(0 if ok else 1)

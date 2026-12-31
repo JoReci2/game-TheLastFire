@@ -10,6 +10,7 @@ const CLOSE_UP := 1.1      ## plan rapproché d'une capacité qui détruit ou re
 const LUNGE := 0.24        ## la carte qui attaque bondit sur sa cible
 const AIM_DELAY := 0.6     ## l'adversaire réfléchit avant de choisir sa cible
 const FLING := 0.38        ## l'unité détruite quitte la ligne
+const LONGEST := 600.0      ## un match avec chrono ne dépasse jamais 10 minutes
 const HAND_STEP := 156.0
 const ROW_TOP := {FOE: [142.0, 54.0], ME: [298.0, 384.0]}  ## hauteur des lignes Avant et Arrière
 
@@ -20,13 +21,15 @@ const RULES := """Gagnez 3 manches avant votre adversaire. Une manche se gagne a
 
 ACHAT. Dépensez vos braises pour choisir jusqu'à 6 cartes. Les places vides deviennent des Recrues gratuites.
 
-COMBAT. Chacun son tour, posez une carte ou passez. Après avoir passé, vous ne jouez plus de la manche. Le premier à jouer est tiré au sort, puis le vainqueur d'une manche commence la suivante.
+COMBAT. Chacun son tour, posez une carte ou passez. Après avoir passé, vous ne jouez plus de la manche. Le vainqueur d'une manche commence la suivante.
 
 ATTAQUE. Une carte posée à l'avant peut attaquer une carte adverse : la cible perd la Force de l'attaquant, qui perd la moitié de celle de la cible. À 0, une carte est éliminée. À l'arrière, une carte n'attaque pas et reste à l'abri tant que son camp a une carte à l'avant.
 
+SOUTIENS. Merlin, Cyrano, Robin, Moriarty, la Sorcière et Anubis n'utilisent leur pouvoir que depuis l'arrière.
+
 HÉROS. Chaque héros a un pouvoir unique : un bonus pour votre camp (étiquette verte) ou un malus pour l'adversaire (étiquette rose). Aucune carte ne vous pénalise.
 
-GARDER. Jusqu'à 3 héros achetés et non joués restent pour la manche suivante. Jekyll en profite pour devenir Hyde. Les héros joués, éliminés ou défaussés vont dans votre défausse.
+GARDER. Jusqu'à 3 héros achetés et non joués restent pour la manche suivante. Les autres vont dans votre défausse, comme les héros joués ou éliminés.
 
 ÉCONOMIE. Une victoire rapporte 12 braises, une défaite 8, puis 10 si elle suit une autre défaite. Chaque carte adverse éliminée en rapporte 1.
 
@@ -63,6 +66,16 @@ var journal: Array[String] = []
 var last_played := ""
 var last_uid := -1
 var last_side := -1
+var elapsed := 0.0              ## durée du match avec chrono
+var grace := 0.0                ## annonce en cours : le chrono attend
+var guided := false             ## match guidé, avec les conseils de Coach
+var challenge := ""             ## défi en cours, ou ""
+var manner := 0                 ## style de l'adversaire
+var used: Array[String] = []    ## héros joués par le joueur dans le match
+var swap_slot := -1             ## carte gardée que le joueur veut échanger
+var won_challenge := ""          ## défi réussi par le match qui vient de finir
+var overlay := ""               ## fenêtre ouverte en combat : "journal", "defausse" ou ""
+var primary: Button             ## bouton principal de l'écran, activé par Entrée
 
 var screen: Control
 var sheet: CardSheet             ## fiche de la carte lue, en combat
@@ -88,7 +101,8 @@ var gears: Array[Dictionary] = [{}, {}]  ## titre, cadre, dos de cartes et coule
 
 
 func _ready() -> void:
-	get_window().min_size = Vector2i(960, 540)
+	get_window().min_size = Vector2i(1120, 630)
+	_apply_window()
 	theme = Style.theme()
 	fx = Fx.new()
 	add_child(fx)
@@ -114,6 +128,9 @@ func _process(delta: float) -> void:
 	_run_steps(delta)
 	if game == null:
 		return
+	if timed:
+		elapsed += delta
+	grace -= delta
 	match game.phase:
 		MatchState.Phase.BAN:
 			if timed:
@@ -131,7 +148,7 @@ func _process(delta: float) -> void:
 			_update_clock(buy_left)
 		MatchState.Phase.COMBAT:
 			var side := game.turn
-			if timed:
+			if timed and not waiting():
 				clocks[side] -= delta
 				if clocks[side] <= 0 and not busy():
 					_do_pass(side)
@@ -146,6 +163,18 @@ func _process(delta: float) -> void:
 				auto_left -= delta
 				if auto_left <= 0 and result_shown:
 					next_round()
+
+
+## Le chrono attend la fin des animations, tant que le match est sûr de finir en 10 minutes.
+func waiting() -> bool:
+	return (busy() or grace > 0) and _slack() > 0
+
+
+## Secondes d'avance sur la durée maximale, si chacun utilisait désormais tout son temps.
+func _slack() -> float:
+	var rounds_left := MatchState.WINS_NEEDED * 2 - 1 - game.round_number
+	var full_round := MatchState.BUY_SECONDS + 2 * MatchState.COMBAT_SECONDS + MatchState.RESULT_SECONDS
+	return LONGEST - elapsed - rounds_left * full_round - maxf(0, clocks[0]) - maxf(0, clocks[1]) - MatchState.RESULT_SECONDS
 
 
 ## Les 5 dernières secondes du joueur s'entendent.
@@ -184,12 +213,47 @@ func _run_steps(delta: float) -> void:
 
 # --- Déroulé -----------------------------------------------------------------
 
-func start_match(with_clock: bool) -> void:
+func start_match(with_clock: bool, for_challenge := "") -> void:
 	timed = with_clock
+	guided = false
+	challenge = for_challenge
 	# Le camp est tiré au sort à chaque match.
-	var mine: String = CardDB.DECKS.keys().pick_random()
+	_new_match(CardDB.DECKS.keys().pick_random())
+	if challenge == "dos_au_mur":
+		game.players[FOE].wins = MatchState.WINS_NEEDED - 1
+		for p in game.players:
+			p.embers = Challenges.COMEBACK_EMBERS
+	show_ban(true)
+
+
+## Un match sans chrono ni élimination, commenté pas à pas, contre un adversaire facile.
+func start_guided() -> void:
+	timed = false
+	guided = true
+	challenge = ""
+	_new_match(CardDB.ALLIANCE)
+	game.starter = ME
+	game.ban(ME, [])
+	game.ban(FOE, [])
+	game.players[ME].offer.assign(Coach.FIRST_OFFER)
+	_begin_buy()
+
+
+func difficulty() -> AiPlayer.Level:
+	if guided:
+		return AiPlayer.Level.EASY
+	return AiPlayer.Level.HARD if challenge == "maitre" else progress.level
+
+
+func _new_match(mine: String) -> void:
 	game = MatchState.new(-1, [mine, CardDB.other_deck(mine)])
-	ai = AiPlayer.new(FOE, -1, progress.level)
+	manner = 0 if guided else progress.manner
+	if manner == Progress.ANY_MANNER:
+		manner = randi() % AiPlayer.STYLES.size()
+	ai = AiPlayer.new(FOE, -1, difficulty(), manner)
+	used = []
+	elapsed = 0
+	clocks = [MatchState.COMBAT_SECONDS, MatchState.COMBAT_SECONDS]
 	looks = [progress.look, _foe_look(CardDB.other_deck(mine))]
 	gears = [progress.gear, Rewards.random_gear(progress.player_level())]
 	bans = []
@@ -198,7 +262,6 @@ func start_match(with_clock: bool) -> void:
 	fx.clear()
 	fx.decks = [mine, CardDB.other_deck(mine)]
 	sound.music(mine)
-	show_ban(true)
 
 
 ## L'ordinateur prend le logo d'un héros de son camp, différent de celui du joueur.
@@ -228,6 +291,8 @@ func _begin_buy() -> void:
 	picks = []
 	journal = []
 	last_side = -1
+	overlay = ""
+	swap_slot = -1
 	result_shown = false
 	buy_left = MatchState.BUY_SECONDS
 	fx.clear()
@@ -241,10 +306,22 @@ func toggle_pick(index: int) -> void:
 		next.erase(index)
 	else:
 		next.append(index)
-	if game.can_buy(ME, next):
+	if game.can_buy(ME, next) and _refusal(index) == "":
 		picks = next
 		sound.play("choix" if index in next else "retrait")
 		show_buy()
+
+
+## Pourquoi une carte proposée ne peut pas être ajoutée, ou "".
+func _refusal(index: int) -> String:
+	var p := game.players[ME]
+	if index in picks:
+		return ""
+	if challenge == "petit_budget" and CardDB.cost(p.offer[index]) > Challenges.MAX_COST:
+		return "Défi"
+	if p.kept.size() + picks.size() >= MatchState.HAND_SIZE:
+		return "Main pleine"
+	return "Trop chère" if not game.can_buy(ME, picks + [index]) else ""
 
 
 func confirm_purchase() -> void:
@@ -255,6 +332,7 @@ func confirm_purchase() -> void:
 	clocks = [MatchState.COMBAT_SECONDS, MatchState.COMBAT_SECONDS]
 	_unselect()
 	journal.append("Vous commencez." if game.turn == ME else "L'adversaire commence.")
+	grace = START_BANNER
 	foe_wait = FOE_DELAY + START_BANNER  # l'adversaire attend la fin de l'annonce
 	shown_scores = [0.0, 0.0]
 	fx.flash(0.3)
@@ -276,6 +354,7 @@ func select_card(index: int) -> void:
 		return
 	var again := selected == index
 	_unselect()
+	overlay = ""
 	if not again and game.can_play(ME, index):
 		selected = index
 	sound.play("choix" if selected >= 0 else "retrait")
@@ -288,9 +367,9 @@ func _choice_kind() -> String:
 
 ## La ligne d'abord, puis la cible si l'effet en demande une.
 func play_selected(row: int) -> void:
-	if selected < 0 or busy():
+	if selected < 0 or busy() or (challenge == "premiere_ligne" and row == MatchState.BACK):
 		return
-	choices = game.options(ME, selected)
+	choices = game.options(ME, selected, row)
 	if choices.is_empty():
 		_do_play(ME, selected, row, null)
 	else:
@@ -312,6 +391,9 @@ func _do_play(side: int, index: int, row: int, choice: Variant) -> void:
 	var uid := game._next_uid
 	if not game.play(side, index, row, choice):
 		return
+	overlay = ""
+	if side == ME and CardDB.is_hero(card.id):
+		used.append(card.id)
 	last_played = card.id
 	last_uid = uid
 	var found := game._find(uid)
@@ -376,7 +458,8 @@ func _do_attack(side: int, prey: int) -> void:
 		_close_round()
 		_call_player(side)
 		return
-	journal.append("%s attaque %s." % ["Une carte cachée" if _masked(side, mine.unit) else _unit_name(mine.unit), _unit_name(target.unit)])
+	journal.append("%s attaque %s%s." % ["Une carte cachée" if _masked(side, mine.unit) else _unit_name(mine.unit), _unit_name(target.unit),
+		", éliminée" if game._find(prey).is_empty() else ""])
 	_animate_attack(side, mine.unit, target.unit, before)
 
 
@@ -395,10 +478,13 @@ func _foe_plays() -> void:
 
 
 func _after_action() -> void:
+	won_challenge = ""
 	foe_wait = AIM_DELAY if game.attacker != 0 else FOE_DELAY
 	auto_left = MatchState.RESULT_SECONDS  # l'animation de fin est comprise : le match reste sous 10 minutes
 	if game.phase == MatchState.Phase.OVER:
-		xp_gain = progress.record_match(game.last_result.winner == ME, mode)
+		if Challenges.achieved(challenge, game, ME):
+			won_challenge = challenge
+		xp_gain = progress.record_match(game.last_result.winner == ME, mode, difficulty(), game.players[ME].deck_id, used, won_challenge)
 
 
 func next_round() -> void:
@@ -603,7 +689,6 @@ func _land(hand_index: int, to: Vector2, before: Array[Dictionary], turned: Arra
 ## Prévient le joueur que l'adversaire vient de finir son tour.
 func _call_player(who_played: int) -> void:
 	if who_played == FOE and game.phase == MatchState.Phase.COMBAT and game.turn == ME:
-		fx.pop("À vous !", Vector2(484, 262), 56)
 		sound.play("a_vous")
 
 
@@ -659,6 +744,7 @@ func _new_screen(backdrop: Backdrop) -> void:
 	screen.add_child(backdrop)
 	unit_views = []
 	hand_views = []
+	primary = null
 
 
 func _label(text: String, pos: Vector2, font_size := 16, color := ink, width := 0.0, parent: Control = null) -> Label:
@@ -686,14 +772,15 @@ func _headline(text: String, pos: Vector2, font_size: int, color: Color, edge: C
 	return l
 
 
-func _button(text: String, rect: Rect2, action: Callable, primary := false) -> Button:
+func _button(text: String, rect: Rect2, action: Callable, main_action := false) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.position = rect.position
 	b.size = rect.size
 	b.pressed.connect(func() -> void: sound.play("clic"))
 	b.pressed.connect(action)
-	if primary:
+	if main_action:
+		primary = b
 		b.add_theme_font_size_override("font_size", 25)
 		for state: String in ["normal", "hover", "pressed", "disabled", "hover_pressed"]:
 			b.add_theme_stylebox_override(state, Style.button_box(state, true))
@@ -718,7 +805,7 @@ func _bar(side: int, pos: Vector2, details: String, color: Color) -> void:
 	bar.position = pos
 	bar.size = Vector2(900, 38)
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bar.player_name = "%s, %s" % ["Vous" if side == ME else "Ordi", _deck_name(p.deck_id)]
+	bar.player_name = "%s, %s" % ["Vous" if side == ME else _foe_name(), _deck_name(p.deck_id)]
 	bar.deck = p.deck_id
 	bar.ink = color
 	bar.wins = p.wins
@@ -726,6 +813,10 @@ func _bar(side: int, pos: Vector2, details: String, color: Color) -> void:
 	bar.details = details
 	bar.active = game.phase == MatchState.Phase.COMBAT and game.turn == side
 	screen.add_child(bar)
+
+
+func _foe_name() -> String:
+	return "Ordi" if manner == 0 else "Ordi " + AiPlayer.STYLES[manner].name.to_lower()
 
 
 ## Le nom du camp dans une phrase : « l'Ombre ».
@@ -751,14 +842,15 @@ func show_menu() -> void:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_panel(Rect2(24, 20, 296, 76))
 	screen.add_child(XpBar.create(progress.xp, Rect2(36, 32, 272, 52)))
-	_button("Jouer", Rect2(470, 282, 340, 68), show_play, true)
-	_button("Teams", Rect2(490, 370, 300, 52), show_decks)
-	_button("Paramètres", Rect2(490, 436, 300, 52), show_settings)
-	_button("Règles", Rect2(490, 502, 300, 52), show_rules)
-	_button("Quitter", Rect2(490, 568, 300, 52), func() -> void: get_tree().quit())
+	var entries := {"Jouer": show_play, "Teams": show_decks, "Paramètres": show_settings, "Règles": show_rules,
+		"Quitter": func() -> void: get_tree().quit()}
+	if progress.played == 0:  # un nouveau joueur commence par le match guidé
+		entries = {"Match guidé": start_guided}.merged(entries)
+	for i in entries.size():
+		_button(entries.keys()[i], Rect2(470, 282, 340, 68) if i == 0 else Rect2(490, 304 + i * 66, 300, 52), entries.values()[i], i == 0)
 
 
-## Avant un match : le mode, puis la difficulté.
+## Avant un match : le mode, la difficulté, puis le style de l'adversaire.
 func show_play() -> void:
 	game = null
 	_new_screen(Backdrop.create(Backdrop.Mode.ONE, CardDB.ALLIANCE))
@@ -767,26 +859,73 @@ func show_play() -> void:
 	screen.add_child(FrameView.create({"title": progress.gear.title, "frame": ""}, Rect2(945, 220, 300, 310)))
 	_button("Changer d'apparence", Rect2(960, 644, 270, 58), show_looks)
 	_label("Jouer", Vector2(60, 28), 48)
-	_panel(Rect2(60, 110, 850, 500))
-	_label("Mode", Vector2(100, 128), 28)
-	_mark_chosen(_button("Entraînement", Rect2(104, 180, 246, 76), show_play))
-	_label("Contre l'ordinateur", Vector2(104, 266), 16, ink, 246)
+	_panel(Rect2(60, 104, 850, 520))
+	_label("Mode", Vector2(100, 112), 26)
+	_mark_chosen(_button("Entraînement", Rect2(104, 152, 246, 54), show_play))
+	_label("Contre l'ordinateur", Vector2(104, 212), 16, ink, 246)
 	var coming := ["Décontracté", "Compétitif"]
 	for i in coming.size():
 		var left := 362 + i * 258
-		_button(coming[i], Rect2(left, 180, 246, 76), show_play).disabled = true
-		_label("1v1 en ligne, à venir", Vector2(left, 266), 16, ink, 246)
-	_label("Difficulté", Vector2(100, 336), 28)
+		_button(coming[i], Rect2(left, 152, 246, 54), show_play).disabled = true
+		_label("1v1 en ligne, à venir", Vector2(left, 212), 16, ink, 246)
+	_label("Difficulté", Vector2(100, 242), 26)
 	for level: int in AiPlayer.LEVELS:
-		var choice := _button(AiPlayer.LEVELS[level].name, Rect2(104 + level * 258, 388, 246, 64), _choose_level.bind(level))
+		var choice := _button(AiPlayer.LEVELS[level].name, Rect2(104 + level * 258, 282, 246, 50), _choose_level.bind(level))
 		if level == progress.level:
 			_mark_chosen(choice)
-	_label(LEVEL_HINTS[progress.level], Vector2(104, 470), 18, ink, 762)
-	screen.add_child(XpBar.create(progress.xp, Rect2(104, 536, 390, 52)))
-	_label("Victoire : +%d XP. Défaite : +%d XP.\nMatchs gagnés : %d sur %d\n%s" % [Progress.XP_WIN, Progress.XP_LOSS,
-		progress.won, progress.played, _next_reward()], Vector2(520, 522), 15)
-	_button("Retour", Rect2(72, 648, 220, 56), show_menu)
+	_label("Adversaire", Vector2(100, 340), 26)
+	for i in AiPlayer.STYLES.size() + 1:
+		var manner_id := i - 1  # d'abord « Au hasard »
+		var choice := _button("Au hasard" if i == 0 else AiPlayer.STYLES[manner_id].name, Rect2(104 + i * 155, 380, 146, 50), _choose_manner.bind(manner_id))
+		if manner_id == progress.manner:
+			_mark_chosen(choice)
+	var about: String = "Un style différent à chaque match." if progress.manner == Progress.ANY_MANNER else "Cet adversaire " + AiPlayer.STYLES[progress.manner].hint
+	_label(LEVEL_HINTS[progress.level] + "\n" + about, Vector2(104, 442), 17, ink, 770)
+	screen.add_child(XpBar.create(progress.xp, Rect2(104, 552, 390, 52)))
+	_label("Victoire : +%d XP. Défaite : +%d XP.\nMatchs gagnés : %d sur %d\n%s" % [Progress.win_xp(progress.level), Progress.XP_LOSS,
+		progress.won, progress.played, _next_reward()], Vector2(520, 538), 15)
+	_button("Retour", Rect2(72, 648, 200, 56), show_menu)
+	_button("Défis", Rect2(300, 648, 200, 56), show_challenges)
 	_button("Lancer le match", Rect2(590, 640, 310, 66), func() -> void: start_match(progress.timed), true)
+
+
+func _choose_manner(id: int) -> void:
+	progress.set_manner(id)
+	show_play()
+
+
+## Les défis et les statistiques du joueur.
+func show_challenges() -> void:
+	_new_screen(Backdrop.create(Backdrop.Mode.ONE, CardDB.ALLIANCE))
+	ink = Style.INK
+	_label("Défis", Vector2(60, 28), 48)
+	_label("Un défi réussi rapporte %d XP de plus, une seule fois. Il se joue à la difficulté choisie dans Jouer (%s)." % [
+		Challenges.BONUS_XP, AiPlayer.LEVELS[progress.level].name], Vector2(230, 40), 16, ink, 640)
+	for i in Challenges.ALL.size():
+		var item := Challenges.ALL[i]
+		var at := Vector2(60 + (i % 3) * 392, 106 + (i / 3) * 192)
+		_panel(Rect2(at, Vector2(376, 176)))
+		_label(item.name, at + Vector2(20, 8), 25, Style.INK)
+		_label(item.text, at + Vector2(20, 46), 17, Style.INK, 336)
+		_button("Relever", Rect2(at + Vector2(20, 114), Vector2(150, 46)), start_match.bind(progress.timed, item.id))
+		if item.id in progress.challenges:
+			_label("Réussi", at + Vector2(200, 120), 24, CardView.UP.darkened(0.25))
+	_panel(Rect2(60, 494, 1160, 136))
+	_label("Statistiques", Vector2(82, 500), 25, Style.INK)
+	var lines: Array[String] = ["Matchs gagnés : %d sur %d" % [progress.won, progress.played]]
+	for deck: String in CardDB.DECKS:
+		lines.append("Avec %s : %d sur %d" % [_deck_name(deck), progress.by_deck[deck][1], progress.by_deck[deck][0]])
+	_label("\n".join(lines), Vector2(82, 540), 17, Style.INK)
+	_label("Vos héros les plus joués", Vector2(520, 500), 25, Style.INK)
+	var best := progress.favourites(5)
+	if best.is_empty():
+		_label("Ils apparaîtront après votre prochain match.", Vector2(520, 544), 17, Style.INK)
+	for i in best.size():
+		var card := CardView.create(best[i], true, 1.0, Vector2(118, 76))
+		card.position = Vector2(526 + i * 138, 542)
+		card.status = "%d fois" % progress.heroes[best[i]]
+		screen.add_child(card)
+	_button("Retour", Rect2(72, 648, 220, 56), show_play, true)
 
 
 ## Le logo que l'adversaire verra en face de lui.
@@ -953,8 +1092,9 @@ func show_rules() -> void:
 	_my_logo()
 	_label("Règles", Vector2(60, 28), 48)
 	_panel(Rect2(60, 90, 850, 540))
-	_label(RULES, Vector2(82, 102), 15, Style.INK, 810).add_theme_constant_override("line_spacing", -2)
+	_label(RULES, Vector2(82, 100), 15, Style.INK, 810).add_theme_constant_override("line_spacing", -4)
 	_button("Retour", Rect2(72, 648, 220, 56), show_menu, true)
+	_button("Match guidé", Rect2(330, 648, 260, 56), start_guided)
 
 
 func show_settings() -> void:
@@ -962,21 +1102,31 @@ func show_settings() -> void:
 	ink = Style.INK
 	_my_logo()
 	_label("Paramètres", Vector2(60, 28), 48)
-	_panel(Rect2(60, 130, 800, 460))
-	_volume_line("Musique", 170, progress.music, func(value: int) -> void: progress.set_sound(value, progress.effects, false))
-	_volume_line("Bruitages", 262, progress.effects, func(value: int) -> void: progress.set_sound(progress.music, value, false))
-	_button("Remettre le son" if progress.muted else "Couper le son", Rect2(100, 370, 260, 56), func() -> void:
+	_panel(Rect2(60, 100, 850, 532))
+	_volume_line("Musique", 122, progress.music, func(value: int) -> void: progress.set_sound(value, progress.effects, false))
+	_volume_line("Bruitages", 196, progress.effects, func(value: int) -> void: progress.set_sound(progress.music, value, false))
+	_button("Remettre le son" if progress.muted else "Couper le son", Rect2(100, 270, 260, 52), func() -> void:
 		toggle_mute()
 		show_settings())
-	_label("En match, le haut-parleur en haut à droite coupe et remet le son.", Vector2(388, 376), 16, Style.INK, 440)
-	_label("Chrono", Vector2(100, 482), 26, Style.INK)
+	_label("En match, le haut-parleur en haut à droite coupe et remet le son.", Vector2(388, 272), 16, Style.INK, 440)
+	_label("Chrono", Vector2(100, 346), 26, Style.INK)
 	for timer: bool in [true, false]:
-		var choice := _button("Avec" if timer else "Sans", Rect2(290 if timer else 410, 480, 108, 50), func() -> void:
+		var choice := _button("Avec" if timer else "Sans", Rect2(330 if timer else 450, 344, 108, 50), func() -> void:
 			progress.set_timed(timer)
 			show_settings())
 		if timer == progress.timed:
 			_mark_chosen(choice)
-	_label("Sans chrono, vous prenez tout votre temps à chaque manche.", Vector2(550, 480), 16, Style.INK, 280)
+	_label("Sans chrono, vous prenez tout votre temps à chaque manche.", Vector2(580, 344), 16, Style.INK, 290)
+	_label("Plein écran", Vector2(100, 416), 26, Style.INK)
+	for full: bool in [true, false]:
+		var choice := _button("Oui" if full else "Non", Rect2(330 if full else 450, 414, 108, 50), func() -> void:
+			toggle_fullscreen(full)
+			show_settings())
+		if full == progress.fullscreen:
+			_mark_chosen(choice)
+	_label("Clavier", Vector2(100, 482), 26, Style.INK)
+	_label("1 à 6 : choisir une carte.   Flèches haut et bas : la poser à l'avant ou à l'arrière.\nP : passer, ou ne pas attaquer.   H : historique.   D : défausse.\nEntrée : bouton principal.   Échap : annuler ou revenir.   F : plein écran.",
+		Vector2(100, 524), 16, Style.INK, 780)
 	_button("Retour", Rect2(72, 648, 220, 56), show_menu, true)
 
 
@@ -1001,6 +1151,82 @@ func _volume_line(text: String, top: float, value: int, change: Callable) -> voi
 	more.disabled = value == Sound.STEPS
 
 
+func toggle_fullscreen(full: bool) -> void:
+	progress.set_fullscreen(full)
+	_apply_window()
+
+
+func _apply_window() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
+	if full != progress.fullscreen:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if progress.fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
+
+
+## Raccourcis. Les chiffres suivent la place des touches, pour marcher sans Maj sur un clavier français.
+func _unhandled_key_input(event: InputEvent) -> void:
+	var key := event as InputEventKey
+	if key == null or not key.pressed or key.echo or key.is_command_or_control_pressed():
+		return
+	var fighting := game != null and game.phase == MatchState.Phase.COMBAT
+	match key.keycode:
+		KEY_F:
+			toggle_fullscreen(not progress.fullscreen)
+		KEY_ESCAPE:
+			_escape()
+		KEY_ENTER, KEY_KP_ENTER:
+			if not fighting and is_instance_valid(primary) and not primary.disabled:
+				primary.pressed.emit()
+		KEY_H when fighting:
+			toggle_overlay("journal")
+		KEY_D when fighting:
+			toggle_overlay("defausse")
+		KEY_P when fighting:
+			if is_instance_valid(primary) and not primary.disabled:
+				primary.pressed.emit()
+		KEY_UP when fighting:
+			_play_by_key(MatchState.FRONT)
+		KEY_DOWN when fighting:
+			_play_by_key(MatchState.BACK)
+		_:
+			var index := key.physical_keycode - KEY_1
+			if fighting and index >= 0 and index < game.players[ME].hand.size():
+				select_card(index)
+			else:
+				return
+	get_viewport().set_input_as_handled()
+
+
+func _play_by_key(row: int) -> void:
+	if chosen_row < 0:
+		play_selected(row)
+
+
+func _escape() -> void:
+	if overlay != "":
+		toggle_overlay(overlay)
+	elif selected >= 0 and not busy():
+		_unselect()
+		show_combat()
+	elif game != null and game.phase != MatchState.Phase.OVER:
+		quit_dialog.popup_centered()
+	else:
+		for b: Button in screen.find_children("*", "Button", true, false):
+			if b.text in ["Retour", "Menu"]:
+				b.pressed.emit()
+				return
+
+
+## Ouvre ou ferme l'historique de la manche ou la défausse, pendant le combat.
+func toggle_overlay(which: String) -> void:
+	if busy():
+		return
+	overlay = "" if overlay == which else which
+	sound.play("choix" if overlay != "" else "retrait")
+	show_combat()
+
+
 func toggle_mute() -> void:
 	progress.set_sound(progress.music, progress.effects, not progress.muted)
 	_apply_sound()
@@ -1010,10 +1236,18 @@ func _apply_sound() -> void:
 	sound.set_volumes(progress.music, progress.effects, progress.muted)
 
 
+## Les héros d'un deck, du moins cher au plus cher.
+static func sorted_deck(deck: String) -> Array[String]:
+	var ids := CardDB.deck_cards(deck)
+	ids.sort_custom(func(a: String, b: String) -> bool:
+		return CardDB.cost(a) < CardDB.cost(b) if CardDB.cost(a) != CardDB.cost(b) else CardDB.get_card(a).name.naturalnocasecmp_to(CardDB.get_card(b).name) < 0)
+	return ids
+
+
 ## Les 20 héros d'un deck, chacun avec ses effets.
 func _deck_grid(deck: String, top: float) -> Array[CardView]:
 	var views: Array[CardView] = []
-	var ids := CardDB.deck_cards(deck)
+	var ids := sorted_deck(deck)
 	for i in ids.size():
 		var card := CardView.create_wide(ids[i], Vector2(238, 121))
 		card.position = Vector2(25 + (i % 5) * 248, top + (i / 5) * 130)
@@ -1076,7 +1310,7 @@ func show_ban(entering := false, just_banned := "") -> void:
 			slam.tween_property(card, "scale", Vector2.ONE, 0.2)
 	_label("Vous jouez %s" % _deck_name(game.players[ME].deck_id), Vector2(30, 640), 26)
 	_label("Cartes éliminées : %d sur %d. L'adversaire fait de même avec votre deck." % [bans.size(), CardDB.MAX_BANS], Vector2(30, 680), 17)
-	_button("Valider", Rect2(1018, 650, 236, 56), confirm_bans, true)
+	_button(["Ne rien éliminer", "Valider 1 carte", "Valider"][bans.size()], Rect2(1018, 650, 236, 56), confirm_bans, true)
 	_side_controls()
 
 
@@ -1087,15 +1321,20 @@ func show_buy(entering := false) -> void:
 	ink = Style.text_on(p.deck_id)
 	_bar(FOE, Vector2(34, 10), _kept_text(FOE), ink)
 	_label("Manche %d : composez votre main" % game.round_number, Vector2(34, 48), 36)
-	_label("Vous commencerez le combat." if game.starter == ME else "L'adversaire commencera le combat.", Vector2(610, 62), 20, Style.SUN if ink == Color.WHITE else ink)
-	_label("Éliminées de votre deck : %s.   Du deck adverse : %s." % [_names(p.removed), _names(game.players[FOE].removed)],
+	if guided and game.round_number <= 2:
+		screen.add_child(Coach.create(Coach.buy_tip(game.round_number), Rect2(596, 10, 408, 104)))
+	else:
+		_label("Vous commencerez le combat." if game.starter == ME else "L'adversaire commencera le combat.", Vector2(610, 62), 20, Style.SUN if ink == Color.WHITE else ink)
+	if not guided:
+		_label("Éliminées de votre deck : %s.   Du deck adverse : %s." % [_names(p.removed), _names(game.players[FOE].removed)],
 		Vector2(34, 96), 15)
 
 	for i in p.offer.size():
 		var card := CardView.create_wide(p.offer[i], Vector2(295, 156))
 		card.position = Vector2(34 + (i % 4) * 306, 126 + (i / 4) * 167)
 		card.selected = i in picks
-		card.disabled = not card.selected and not game.can_buy(ME, picks + [i])
+		card.disabled = not card.selected and _refusal(i) != ""
+		card.note = _refusal(i)
 		card.clicked.connect(toggle_pick.bind(i))
 		screen.add_child(card)
 		if entering:
@@ -1130,16 +1369,16 @@ func show_buy(entering := false) -> void:
 	_label("Reste", Vector2(998, 522), 17, Style.INK)
 	_label(str(p.embers - cost), Vector2(1168, 508), 38, Style.INK)
 	_label("Le reste est gardé pour la suite.", Vector2(998, 566), 14, Style.INK)
-	_button("Valider l'achat", Rect2(982, 622, 256, 66), confirm_purchase, true)
+	_button("Valider l'achat" if not picks.is_empty() else "Ne rien acheter", Rect2(982, 622, 256, 66), confirm_purchase, true)
 	_bar(ME, Vector2(34, 640), _kept_text(ME), ink)
 	_side_controls()
 
 
 func _side_controls() -> void:
-	_button("Menu", Rect2(1174, 16, 84, 46), func() -> void: quit_dialog.popup_centered())
+	_button("Menu", Rect2(1174, 8, 84, 42), func() -> void: quit_dialog.popup_centered())
 	var speaker := SoundButton.new()
-	speaker.position = Vector2(1016, 16)
-	speaker.size = Vector2(54, 46)
+	speaker.position = Vector2(1016, 8)
+	speaker.size = Vector2(54, 42)
 	speaker.muted = progress.muted
 	speaker.tooltip_text = "Couper ou remettre le son"
 	speaker.pressed.connect(func() -> void:
@@ -1151,10 +1390,10 @@ func _side_controls() -> void:
 		return
 	var tag := Panel.new()
 	tag.add_theme_stylebox_override("panel", Style.box(Color(Style.INK, 0.9)))
-	tag.position = Vector2(1086, 16)
-	tag.size = Vector2(72, 46)
+	tag.position = Vector2(1086, 8)
+	tag.size = Vector2(72, 42)
 	screen.add_child(tag)
-	clock_label = _label("", Vector2(1086, 14), 32, Color.WHITE)
+	clock_label = _label("", Vector2(1086, 4), 32, Color.WHITE)
 	clock_label.size.x = 72
 	clock_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
@@ -1170,11 +1409,10 @@ func show_combat(entering := false) -> void:
 	fx.show_turn(game.turn if game.phase == MatchState.Phase.COMBAT else -1)
 	var kind := _choice_kind() if chosen_row >= 0 else ""
 	var preys: Array[int] = game.preys(ME) if my_turn and game.attacker != 0 else ([] as Array[int])
-	var foe_face := _logo(looks[FOE], Rect2(1110, 66, 116, 116), theirs, gears[FOE].color)
-	var my_face := _logo(looks[ME], Rect2(1112, 298, 120, 120), mine, gears[ME].color)
-	var foe_frame := FrameView.create(gears[FOE], Rect2(986, 16, 284, 178))
-	foe_frame.plate_left = 104  # le total de Force occupe la gauche
-	var my_frame := FrameView.create(gears[ME], Rect2(954, 292, 312, 412))
+	var foe_face := _logo(looks[FOE], Rect2(1128, 72, 100, 100), theirs, gears[FOE].color)
+	var my_face := _logo(looks[ME], Rect2(1128, 288, 100, 100), mine, gears[ME].color)
+	var foe_frame := FrameView.create(gears[FOE], Rect2(962, 60, 300, 132))
+	var my_frame := FrameView.create(gears[ME], Rect2(962, 276, 300, 132))
 	screen.add_child(foe_frame)
 	screen.add_child(my_frame)
 	_bar(FOE, Vector2(34, 10), _combat_details(FOE), Style.text_on(theirs))
@@ -1187,6 +1425,9 @@ func show_combat(entering := false) -> void:
 			row.deck = game.players[side].deck_id
 			row.total = game.row_score(side, line, ME)
 			row.target = side == ME and selected >= 0 and chosen_row < 0
+			if row.target:
+				row.hint = _row_hint(game.players[ME].hand[selected].id, line)
+				row.target = row.hint != ""
 			row.clicked.connect(play_selected.bind(line))
 			screen.add_child(row)
 			var units: Array[CardView] = []
@@ -1210,7 +1451,7 @@ func show_combat(entering := false) -> void:
 				elif side == FOE and unit.uid in preys:
 					var after := game.forecast(ME, unit.uid)
 					card.targetable = true
-					card.status = "%s, vous -%d" % ["Éliminée" if after.left == 0 else "Reste %d" % after.left, after.loss]
+					card.forecast = ["Éliminée" if after.left == 0 else "Reste %d" % after.left, "Vous : -%d" % after.loss]
 					card.mouse_filter = Control.MOUSE_FILTER_STOP
 					card.clicked.connect(_do_attack.bind(ME, unit.uid))
 				units.append(card)
@@ -1249,7 +1490,7 @@ func show_combat(entering := false) -> void:
 		if kind != "":
 			hint = "" if kind in ["mode", "discard"] else ASK[kind]
 		elif selected >= 0:
-			hint = _row_hint(game.players[ME].hand[selected].id)
+			hint = "Choisissez une ligne."
 		if not preys.is_empty():
 			hint = "Choisissez une cible à attaquer."
 	var foe_seen := game.players[FOE].hand.filter(func(c: Dictionary) -> bool: return c.has("seen") and not game.players[FOE].passed)
@@ -1264,28 +1505,41 @@ func show_combat(entering := false) -> void:
 	var room := 374.0 - (42.0 * mini(3, foe_seen.size()) + 76 if not foe_seen.is_empty() else 0.0)
 	if game.players[FOE].passed:
 		room = 250
-	var last := _label(journal[-1] if my_turn and not journal.is_empty() else "", Vector2(934 - room, 8), 14, Style.text_on(theirs), room)
+	var last := _label(journal[-1] if my_turn and not journal.is_empty() else "", Vector2(934 - room, 8), 15, Style.text_on(theirs), room)
 	last.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	var help := _label(hint, Vector2(560, 474), 16, ink, 374)
 	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	if hint.length() > 42:
-		help.add_theme_font_size_override("font_size", 13)
+		help.add_theme_font_size_override("font_size", 15)
 		help.position.y = 466
-	_score_label(FOE, Vector2(958, 108), 88)
-	_score_label(ME, Vector2(958, 300), 104)
+	_score_label(FOE, Vector2(970, 78), 84)
+	_score_label(ME, Vector2(970, 294), 84)
+	for side in 2:
+		var total := _label("Force", Vector2(970, 66 if side == FOE else 282), 16, Style.text_on(game.players[side].deck_id), 150)
+		total.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if preys.is_empty():
-		var pass_button := _button("Passer", Rect2(1002, 624, 244, 66), _do_pass.bind(ME), true)
+		var pass_button := _button("Passer", Rect2(976, 606, 278, 54), _do_pass.bind(ME), true)
 		pass_button.disabled = not my_turn or not game.can_pass(ME)
 		pass_button.tooltip_text = "Vos 3 meilleures cartes non jouées\nseront gardées, sauf les Recrues."
 	else:
-		_button("Ne pas attaquer", Rect2(1002, 624, 244, 66), _do_attack.bind(ME, 0), true)
+		_button("Ne pas attaquer", Rect2(976, 606, 278, 54), _do_attack.bind(ME, 0), true)
 	sheet = CardSheet.new()
-	sheet.position = Vector2(968, 424)
-	sheet.size = Vector2(296, 188)
+	sheet.position = Vector2(964, 426)
+	sheet.size = Vector2(300, 170)
 	screen.add_child(sheet)
 	sheet_rest = _rest_sheet
 	sheet_rest.call()
 	_side_controls()
+	for i in 2:
+		var which: String = ["journal", "defausse"][i]
+		var opener := _button(["Historique", "Défausse : %d" % game.players[ME].discard.size()][i], Rect2(972 + i * 146, 672, 138, 38), toggle_overlay.bind(which))
+		opener.add_theme_font_size_override("font_size", 17)
+		if overlay == which:
+			_mark_chosen(opener)
+	if guided and overlay == "" and game.round_number == 1 and game.phase == MatchState.Phase.COMBAT:
+		screen.add_child(Coach.create(Coach.combat_tip(my_turn, selected >= 0, kind, not preys.is_empty(), game.players[FOE].passed,
+			game.score(ME) - game.score(FOE, ME), game.boards[ME].size()), Rect2(296, 232, 636, 58)))
+	_show_overlay()
 	if kind == "mode":
 		_question(ASK.mode, 150)
 		_button("Grandir : +3", Rect2(230, 124, 220, 58), answer.bind(0), true)
@@ -1305,13 +1559,46 @@ func show_combat(entering := false) -> void:
 			screen.add_child(card)
 
 
-## Ce que chaque ligne permet à la carte choisie.
-func _row_hint(id: String) -> String:
-	if game.players[ME].scared > 0 and id != "golem":
-		return "Terreur : cette carte n'osera pas attaquer."
-	if id == "nemo" and not game.players[ME].silenced:
-		return "Nemo attaque depuis les deux lignes."
-	return "Avant : attaque. Arrière : abri."
+## L'historique de la manche, ou la défausse du joueur, par-dessus le plateau.
+func _show_overlay() -> void:
+	if overlay == "":
+		return
+	var panel := _panel(Rect2(40, 58, 884, 404))
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	panel.z_index = 22  # au-dessus du duel de rayons
+	var title := "Manche %d, du début à maintenant" % game.round_number if overlay == "journal" else "Votre défausse"
+	_label(title, Vector2(26, 6), 26, Style.INK, 0, panel)
+	if overlay == "journal":
+		var lines := journal.slice(-24)
+		for i in lines.size():
+			var line := _label(lines[i], Vector2(26 + (i / 12) * 420, 52 + (i % 12) * 28), 16, Style.INK, 0, panel)
+			line.size.x = 405
+			line.clip_text = true
+		return
+	var ids := game.players[ME].discard
+	if ids.is_empty():
+		_label("Vide pour l'instant. Les héros éliminés y vont aussitôt, les héros joués à la fin de la manche.", Vector2(26, 60), 17, Style.INK, 820, panel)
+	for i in ids.size():
+		var card := CardView.create(ids[i], true, 1.0, Vector2(118, 72))
+		card.position = Vector2(28 + (i % 6) * 140, 56 + (i / 6) * 84)
+		card.tooltip_text = ""
+		_read_on_hover(card, "Dans votre défausse")
+		panel.add_child(card)
+
+
+## Ce qu'une ligne apporte à la carte choisie, ou "" si elle est interdite par le défi.
+func _row_hint(id: String, row: int) -> String:
+	var p := game.players[ME]
+	var able := not p.silenced or id == "golem"
+	if row == MatchState.BACK:
+		if challenge == "premiere_ligne":
+			return ""
+		if CardDB.is_support(id):
+			return "Pouvoir et abri" if able else "Abri, pouvoir annulé"
+		return "Attaque et abri" if id == "nemo" and able and p.scared == 0 else "Abri"
+	if p.scared > 0 and id != "golem":
+		return "Pas d'attaque : Terreur"
+	return "Attaque, sans pouvoir" if CardDB.is_support(id) else "Attaque"
 
 
 ## La fiche montre la carte survolée, puis revient à la carte choisie ou à la dernière jouée.
@@ -1384,7 +1671,7 @@ func _combat_details(side: int) -> String:
 	var p := game.players[side]
 	var text := "Main : %d   Dépense : %d" % [p.hand.size(), p.spent]
 	if side == ME:
-		text = "Dépense : %d   Défausse : %d" % [p.spent, p.discard.size()]
+		text = "Dépense : %d" % p.spent
 	return text + ("   A passé" if p.passed else "")
 
 
@@ -1419,7 +1706,9 @@ func _show_result() -> void:
 		lines += "\nÉgalité : la manche va au moins dépensier, puis au premier à avoir passé."
 	if over:
 		lines += "\nLa dernière flamme est à vous." if won else "\nLa dernière flamme vous échappe."
-		if not won and progress.level > AiPlayer.Level.EASY:
+		if challenge != "":
+			lines += "\nDéfi « %s » : %s." % [Challenges.find(challenge).name, "réussi" if won_challenge != "" else "manqué"]
+		elif not won and progress.level > AiPlayer.Level.EASY:
 			lines += "\nTrop difficile ? Vous pouvez baisser la difficulté dans le menu Jouer."
 	else:
 		lines += "\n%s : +%d braises" % ["Victoire" if won else "Défaite", income.base]
@@ -1432,16 +1721,62 @@ func _show_result() -> void:
 	var panel := _panel(Rect2(62, 290, 560, 290))
 	var details := _label(lines, Vector2(88, 306), 18, Style.INK, 510)
 	panel.size.y = details.get_line_count() * (details.get_line_height() + 3) + 34
+	if not over and not game.players[ME].spare.is_empty():
+		_kept_choice(panel.position.y + panel.size.y + 12)
 	if over:
 		screen.add_child(FrameView.create({"title": gears[result.winner].title, "frame": ""}, Rect2(790, 200, 300, 400)))
 		if xp_gain > 0:
 			_show_xp(panel.position.y + panel.size.y + 14)
-		_button("Rejouer", Rect2(70, 616, 250, 64), start_match.bind(timed), true)
+		_button("Rejouer", Rect2(70, 616, 250, 64), start_match.bind(progress.timed, challenge), true)
 		_button("Menu", Rect2(346, 624, 160, 50), show_menu)
 	else:
 		_button("Manche suivante", Rect2(70, 616, 290, 64), next_round, true)
 	for i in 5:
 		fx.burst(Vector2(120 + i * 250, 90 + (i % 2) * 420), 10, [Style.SUN, Color.WHITE, Style.accent(deck)], 420)
+
+
+## Plus de 3 héros non joués : le joueur peut changer ceux qu'il garde.
+func _kept_choice(top: float) -> void:
+	var p := game.players[ME]
+	if swap_slot < p.returned:
+		swap_slot = p.kept.size() - 1
+	if swap_slot < p.returned:  # rien à échanger
+		return
+	_panel(Rect2(62, top, 690, 136))
+	_label("Gardées", Vector2(84, top + 6), 18, Style.INK)
+	_label("Cliquez pour échanger avec la jaune", Vector2(84 + 3 * 104 + 16, top + 6), 18, Style.INK, 330)
+	for i in p.kept.size():
+		var card := CardView.create(p.kept[i], true, 1.0, Vector2(94, 76))
+		card.position = Vector2(86 + i * 104, top + 48)
+		card.highlighted = i == swap_slot
+		card.clickable = i >= p.returned
+		card.clicked.connect(func() -> void:
+			swap_slot = i
+			_refresh_kept(top))
+		_choice_card(card)
+	for i in p.spare.size():
+		var card := CardView.create(p.spare[i], true, 1.0, Vector2(94, 76))
+		card.position = Vector2(86 + 3 * 104 + 20 + i * 104, top + 48)
+		card.clickable = true
+		card.clicked.connect(func() -> void:
+			game.swap_kept(ME, swap_slot, i)
+			_refresh_kept(top))
+		_choice_card(card)
+
+
+func _choice_card(card: CardView) -> void:
+	card.mouse_filter = Control.MOUSE_FILTER_STOP
+	screen.add_child(card)
+
+
+## Le joueur choisit : il garde un temps de réflexion entier, si la durée du match le permet.
+func _refresh_kept(top: float) -> void:
+	sound.play("choix")
+	if _slack() > 0:
+		auto_left = MatchState.RESULT_SECONDS
+	for card: CardView in screen.find_children("*", "", false, false).filter(func(n: Node) -> bool: return n is CardView):
+		card.queue_free()
+	_kept_choice(top)
 
 
 ## L'expérience gagnée remplit la barre, et chaque niveau franchi est annoncé.

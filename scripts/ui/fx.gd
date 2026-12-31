@@ -62,7 +62,7 @@ func _draw_turn() -> void:
 	var mine := turn == 0
 	var text := "À vous de jouer" if mine else "L'adversaire joue"
 	var wide := Style.TITLE.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x + 40
-	var grow := 1 + 0.25 * maxf(0, 1 - _turn_age / 0.25)  # elle claque au changement de tour
+	var grow := 1 + (0.7 if mine else 0.25) * maxf(0, 1 - _turn_age / 0.25)  # elle claque au changement de tour
 	var center := Vector2(44 + wide / 2, 261)
 	draw_set_transform(center, 0, Vector2.ONE * grow)
 	var area := Rect2(-wide / 2, -21, wide, 42)

@@ -53,7 +53,9 @@ func put(m: MatchState, side: int, id: String, row := 0, extra := {}) -> Diction
 
 
 ## Pose une carte pour le joueur 0 ou 1, qui a encore une Recrue en main, comme son adversaire.
-func duel(side: int, id: String, mine: Array, theirs: Array, target := -1, card := {}, row := 0) -> MatchState:
+func duel(side: int, id: String, mine: Array, theirs: Array, target := -1, card := {}, row := -1) -> MatchState:
+	if row < 0:  # un soutien se joue à l'arrière
+		row = 1 if CardDB.is_support(id) else 0
 	var hand := [card.merged({"id": id}), CardDB.RECRUIT]
 	var m := combat(hand if side == 0 else ["recrue"], hand if side == 1 else ["recrue"])
 	m.plays = 1
@@ -88,13 +90,13 @@ func test_purchase() -> void:
 	var m := MatchState.new(3)
 	m.ban(0, [])
 	m.ban(1, [])
-	m.players[0].embers = 7
+	m.players[0].embers = 8
 	m.players[0].offer.assign(["golem", "lupin", "hercule"])
 	check(m.buy(0, [0, 2]), false, "achat trop cher refusé")
 	check(m.buy(0, [0, 0]), false, "même carte deux fois refusée")
 	check(m.buy(0, [7]), false, "position inconnue refusée")
 	check(m.buy(0, [0, 1]), true, "achat valide")
-	check(m.players[0].embers, 7 - CardDB.cost("golem") - CardDB.cost("lupin"), "braises débitées")
+	check(m.players[0].embers, 8 - CardDB.cost("golem") - CardDB.cost("lupin"), "braises débitées")
 	check(m.players[0].hand.map(func(c: Dictionary) -> String: return c.id), ["golem", "lupin", "recrue", "recrue", "recrue", "recrue"], "main complétée")
 	check(m.buy(0, []), false, "un seul achat par manche")
 	check(m.phase, MatchState.Phase.BUY, "on attend l'autre joueur")
@@ -326,7 +328,7 @@ func test_attack_and_effects() -> void:
 	for id: String in ["golem", "dorian"]:
 		var side := 1 if id == "golem" else 0
 		check(charge("recrue", [[id, 0]], side).attacker, 0, "%s ne s'attaque pas" % id)
-	for extra: Dictionary in [{"hidden": true}, {"frozen": 4}, {"tiny": true}]:
+	for extra: Dictionary in [{"hidden": true}, {"tiny": true}]:
 		var m := combat(["recrue", "recrue"], ["recrue"])
 		put(m, 1, "loki", 0, extra)
 		m.play(0, 0, 0)
@@ -375,8 +377,9 @@ func test_effects_never_hurt_their_owner() -> void:
 			m.turn = side
 			var before := forces(m, side)
 			var hands := [m.players[side].hand.size() - 1, m.players[1 - side].hand.size()]
-			var list := m.options(side, 0)
-			calm(m, side, 0, 0, null if list.is_empty() else list[s % list.size()])
+			var row := 1 if CardDB.is_support(id) else 0
+			var list := m.options(side, 0, row)
+			calm(m, side, 0, row, null if list.is_empty() else list[s % list.size()])
 			var after := forces(m, side)
 			var kind: String = CardDB.get_card(id).kind
 			if kind == "buff":
@@ -396,12 +399,12 @@ func test_horror() -> void:
 	check(forces(bitten, 1)[1], [9, 4, 3], "la morsure attend une carte de Dracula")
 	calm(bitten, 1, 0, 0)
 	check(forces(bitten, 1)[1], [9, 3, 3], "la morsure continue")
-	check(forces(duel(0, "van_helsing", [], ["dracula"]), 0)[0], [8], "Van Helsing face à un monstre")
-	check(forces(duel(0, "van_helsing", [], ["loki"]), 0)[0], [4], "Van Helsing sans monstre")
+	check(forces(duel(0, "van_helsing", [], ["dracula"]), 0)[0], [9], "Van Helsing face à un monstre")
+	check(forces(duel(0, "van_helsing", [], ["loki"]), 0)[0], [5], "Van Helsing sans monstre")
 	var m := duel(1, "creature", [], [])
-	check(m.score(1), 3, "la Créature sans défausse")
+	check(m.score(1), 4, "la Créature sans défausse")
 	m.players[1].discard.assign(["loki", "reine", "silver", "milady", "dorian"])
-	check(m.score(1), 7, "la Créature plafonne à +4")
+	check(m.score(1), 8, "la Créature plafonne à +4")
 	check(forces(duel(1, "jekyll", ["loki"], []), 1)[0], [4, 3], "Jekyll")
 	check(forces(duel(1, "jekyll", ["loki"], [], -1, {"kept": true}), 1)[0], [4, 9], "Hyde")
 	check(forces(duel(1, "carmilla", [], ["hercule", "recrue"], 0), 1), [[5], [4, 2]], "Carmilla")
@@ -425,16 +428,16 @@ func test_horror() -> void:
 		calm(m, 1, 0, 0)
 	check(charges, [false, true, true], "le Cavalier effraie deux cartes, pas le Golem")
 	m = duel(1, "invisible", ["loki"], ["van_helsing"])
-	check([m.score(1), m.score(1, 0), m.score(0)], [8, 4, 4], "l'Homme invisible est caché à l'adversaire")
+	check([m.score(1), m.score(1, 0), m.score(0)], [8, 4, 5], "l'Homme invisible est caché à l'adversaire")
 	m.pass_round(0)
 	m.pass_round(1)
-	check(m.last_result.scores, [4, 8], "il est révélé à la fin")
+	check(m.last_result.scores, [5, 8], "il est révélé à la fin")
 
 
 func test_adventure() -> void:
 	var m := duel(0, "quasimodo", ["robin"], [], 0)
 	m.players[1].hand.assign([{"id": "dracula"}, {"id": "cthulhu"}, {"id": "recrue"}])
-	check(m.options(1, 0), [m.boards[0][1].uid], "la carte protégée ne se vise pas")
+	check(m.options(1, 0, 0), [m.boards[0][1].uid], "la carte protégée ne se vise pas")
 	calm(m, 1, 1, 0)
 	check(forces(m, 0)[0], [4, 4], "Quasimodo protège")
 	m._eliminate(0, m.boards[0][1], 1)
@@ -447,9 +450,9 @@ func test_adventure() -> void:
 	check(forces(m, 0), [[2], []], "Nemo coule sa cible")
 	check(forces(duel(0, "dartagnan", ["lupin", "nemo", "cyrano"], []), 0)[0][-1], 10, "d'Artagnan entouré")
 	check(forces(duel(0, "dartagnan", ["robin"], [], -1, {}, 1), 0)[0][-1], 4, "d'Artagnan seul sur sa ligne")
-	check(forces(duel(1, "milady", [], ["dartagnan", "nemo"], 0), 1), [[4], [4, 4]], "Milady et d'Artagnan")
-	check(forces(duel(1, "milady", [], ["golem"]), 1)[0], [4], "Milady sans cible")
-	for case: Array in [[1, 7], [0, 3]]:
+	check(forces(duel(1, "milady", [], ["dartagnan", "nemo"], 0), 1), [[5], [4, 4]], "Milady et d'Artagnan")
+	check(forces(duel(1, "milady", [], ["golem"]), 1)[0], [5], "Milady sans cible")
+	for case: Array in [[1, 8], [0, 4]]:
 		m = combat(["monte_cristo", "recrue"], ["recrue"])
 		m.last_result = {"winner": case[0]}
 		calm(m, 0, 0, 0)
@@ -486,15 +489,15 @@ func test_adventure() -> void:
 	check(forces(duel(0, "cyrano", ["robin"], [], 0), 0)[0], [8, 4], "Cyrano")
 	check(forces(duel(0, "cyrano", ["robin"], [], 0, {"bonus": 2}), 0)[0], [10, 6], "Cyrano renforcé par Merlin")
 	check(forces(duel(0, "cyrano", [], []), 0)[0], [4], "Cyrano sans allié")
-	check(forces(duel(0, "quichotte", [], ["hercule"]), 0)[0], [8], "Don Quichotte face à un géant")
-	check(forces(duel(0, "quichotte", [], ["loki"]), 0)[0], [3], "Don Quichotte sans géant")
+	check(forces(duel(0, "quichotte", [], ["hercule"]), 0)[0], [9], "Don Quichotte face à un géant")
+	check(forces(duel(0, "quichotte", [], ["loki"]), 0)[0], [4], "Don Quichotte sans géant")
 
 
 func test_tales() -> void:
-	for case: Array in [[0, 8, 1], [1, 5, 0]]:
+	for case: Array in [[0, 9, 1], [1, 6, 0]]:
 		var a := combat(["alice", "recrue"], ["dracula", "recrue"])
 		calm(a, 0, 0, 0, case[0])
-		check([a.score(0), a.preys(1).size(), a.options(1, 0).size()], [case[1], case[2], case[2]], "Alice")
+		check([a.score(0), a.preys(1).size(), a.options(1, 0, 0).size()], [case[1], case[2], case[2]], "Alice")
 	var m := duel(1, "reine", [], ["robin", "lupin"], 1)
 	check([forces(m, 1), m.players[1].kills, m.players[0].discard], [[[7], [4]], 1, ["lupin"] as Array[String]], "la Reine élimine")
 	check(forces(duel(1, "reine", ["jekyll"], ["robin"]), 1), [[3, 7], [4]], "la Reine épargne son camp")
@@ -512,8 +515,8 @@ func test_tales() -> void:
 		put(m, 0, "robin", 1)
 		put(m, 0, "recrue")
 		m.turn = 1
-		calm(m, 1, 0, 0)
-		check([m.score(0), m.power_of(0, m.boards[0][0])], [8 + 4 + 2 - 3, 8], "les singes évitent le Golem")
+		calm(m, 1, 0, 1)
+		check([m.score(0), m.power_of(0, m.boards[0][0])], [8 + 4 + 2 - 4, 8], "les singes évitent le Golem")
 	check(forces(duel(1, "sorciere", [], ["recrue"]), 1)[1], [0], "les singes s'arrêtent à 0")
 	m = combat(["pinocchio", "recrue", "recrue", "recrue"], ["recrue"])
 	calm(m, 0, 0, 0)
@@ -525,7 +528,7 @@ func test_tales() -> void:
 	put(m, 0, "lupin")
 	put(m, 0, "recrue")
 	calm(m, 0, 0, 0)
-	check(forces(m, 0)[0], [3, 6, 3], "le Chat botté anoblit la plus faible")
+	check(forces(m, 0)[0], [3, 6, 4], "le Chat botté anoblit la plus faible")
 	m = combat(["recrue", "recrue"], ["reine", "reine", "recrue"])
 	var red := put(m, 0, "chaperon")
 	put(m, 0, "arthur")
@@ -545,13 +548,13 @@ func test_legends() -> void:
 	m._eliminate(0, m.boards[0][2], 1)
 	check(forces(m, 0)[0], [4, 8], "Arthur éliminé, sans pénalité")
 	m = combat(["merlin", "robin", "recrue", "arthur"], ["recrue", "recrue"])
-	calm(m, 0, 0, 0)
-	check(m.players[0].hand.map(func(c: Dictionary) -> int: return CardDB.force(c)), [6, 2, 8], "Merlin renforce la main")
+	calm(m, 0, 0, 1)
+	check(m.players[0].hand.map(func(c: Dictionary) -> int: return CardDB.force(c)), [7, 2, 9], "Merlin renforce la main")
 	calm(m, 1, 0, 0)
 	check(m.pass_round(0), true, "Merlin laisse passer")
 	check(forces(duel(1, "morgane", [], ["robin", "golem", "lupin"], 0), 1), [[5], [2, 8, 3]], "Morgane")
 	check(forces(duel(1, "morgane", [], ["robin"]), 1), [[5], [4]], "Morgane sans discorde à semer")
-	check(forces(duel(0, "robin", ["lupin", "hercule", "nemo"], []), 0)[0], [5, 8, 6, 4], "Robin aide les plus faibles")
+	check(forces(duel(0, "robin", ["lupin", "hercule", "nemo"], []), 0)[0], [6, 8, 7, 4], "Robin aide les plus faibles")
 	m = combat(["recrue"], ["baba_yaga", "loki", "reine", "silver", "milady"])
 	m.turn = 1
 	calm(m, 1, 0, 0)
@@ -563,14 +566,14 @@ func test_legends() -> void:
 	calm(m, 1, 0, 0)
 	check(forces(m, 0)[0], [4, 2], "le clone reste")
 	m = duel(0, "mulan", [], [], -1, {"seen": true})
-	check(m.score(0), 3, "Mulan attend")
+	check(m.score(0), 4, "Mulan attend")
 	m.pass_round(1)
 	m.pass_round(0)
-	check(m.last_result.scores, [7, 0], "Mulan se révèle")
+	check(m.last_result.scores, [8, 0], "Mulan se révèle")
 	m = duel(1, "meduse", [], ["mulan"], 0)
 	m.pass_round(0)
 	m.pass_round(1)
-	check(m.last_result.scores, [3, 3], "Méduse fige Mulan")
+	check(m.last_result.scores, [4, 3], "Méduse fige Mulan")
 	m = combat(["hercule", "recrue"], ["recrue"])
 	calm(m, 0, 0, 0)
 	for case: Array in [[1, 10], [3, 14], [5, 14]]:
@@ -585,8 +588,77 @@ func test_legends() -> void:
 	m.players[1].discard.assign(["reine", "loki"])
 	put(m, 1, "silver")
 	m.turn = 1
-	calm(m, 1, 0, 0, 1)
-	check([forces(m, 1)[0], m.players[1].hand[-1].id, m.players[1].discard], [[7, 4], "loki", ["reine"] as Array[String]], "Anubis")
+	calm(m, 1, 0, 1, 1)
+	check([forces(m, 1)[0], m.players[1].hand[-1].id, m.players[1].discard], [[7, 3], "loki", ["reine"] as Array[String]], "Anubis")
+
+
+func test_supports() -> void:
+	check(forces(duel(0, "robin", ["lupin"], [], -1, {}, 0), 0)[0], [3, 4], "Robin n'aide personne depuis l'avant")
+	var m := combat(["cyrano", "recrue"], ["recrue"])
+	put(m, 0, "robin")
+	check([m.options(0, 0, 0).size(), m.options(0, 0, 1).size()], [0, 1], "un soutien ne vise que depuis l'arrière")
+	m = duel(1, "moriarty", [], [], -1, {}, 0)
+	calm(m, 0, 0, 0)
+	check(m.score(0), 2, "la toile ne se tisse que depuis l'arrière")
+	for id: String in CardDB.SUPPORTS:
+		check(CardDB.get_card(id).text.begins_with("À l'arrière : "), true, "%s annonce sa ligne" % id)
+
+
+func test_frozen() -> void:
+	var m := duel(1, "meduse", [], ["arthur"], 0)
+	var stone: Dictionary = m.boards[0][0]
+	m._change(0, stone, 5)
+	check(m.power_of(0, stone), 6, "une carte figée ne monte plus")
+	check(stone.uid in m.preys(1), true, "une carte figée peut être attaquée")
+	m._change(0, stone, -4)
+	check(m.power_of(0, stone), 2, "une carte figée peut baisser")
+
+
+func test_swap_kept() -> void:
+	var m := combat(["golem", "holmes", "mulan", "arthur", "robin", "recrue"], ["recrue"])
+	m.pass_round(0)
+	m.pass_round(1)
+	var p := m.players[0]
+	check(p.spare.map(func(c: Dictionary) -> String: return c.id), ["mulan", "holmes"], "cartes laissées de côté")
+	var out: String = p.kept[2].id
+	check(m.swap_kept(0, 2, 1), true, "échange")
+	check([p.kept[2].id, "holmes" in p.discard, out in p.discard], ["holmes", false, true], "la défausse suit l'échange")
+	check([m.swap_kept(0, 3, 0), m.swap_kept(0, 0, 5)], [false, false], "échanges impossibles refusés")
+	m.next_round()
+	check(m.swap_kept(0, 0, 0), false, "trop tard une fois la manche suivante commencée")
+
+
+func test_challenges() -> void:
+	var m := combat(["golem"], ["recrue"])
+	check(Challenges.achieved("sans_faute", m, 0), false, "défi non fini")
+	m.phase = MatchState.Phase.OVER
+	m.last_result = {"winner": 0}
+	m.players[0].hunted = Challenges.HUNT - 1
+	check(["sans_faute", "chasse", "petit_budget", ""].map(func(id: String) -> bool: return Challenges.achieved(id, m, 0)), [true, false, true, false], "défis jugés")
+	m.players[1].wins = 1
+	m.players[0].hunted = Challenges.HUNT
+	check([Challenges.achieved("sans_faute", m, 0), Challenges.achieved("chasse", m, 0), Challenges.achieved("chasse", m, 1)], [false, true, false], "défis jugés à la fin")
+
+
+func test_statistics() -> void:
+	var path := "user://test_stats.json"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	var p := Progress.new(path)
+	var used: Array[String] = ["loki", "reine", "loki"]
+	check(p.record_match(true, Progress.Mode.TRAINING, AiPlayer.Level.HARD, "ombre", used, "maitre"), 250, "victoire difficile et premier défi")
+	check(p.record_match(true, Progress.Mode.TRAINING, AiPlayer.Level.HARD, "ombre", used, "maitre"), 150, "le bonus d'un défi ne se gagne qu'une fois")
+	p.record_match(false, Progress.Mode.TRAINING, 0, "alliance")
+	p.set_manner(AiPlayer.Manner.THRIFTY)
+	p.set_fullscreen(true)
+	var again := Progress.new(path)
+	check([again.by_deck, again.heroes, again.favourites(1)], [{"alliance": [1, 0], "ombre": [2, 2]}, {"loki": 4, "reine": 2}, ["loki"]], "statistiques conservées")
+	check([again.challenges, again.manner, again.fullscreen], [["maitre"] as Array[String], AiPlayer.Manner.THRIFTY, true], "défis et réglages conservés")
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_string('{"manner": 99, "challenges": [3, "inconnu"], "by_deck": {"ombre": "x"}, "heroes": {"zzz": 4}, "fullscreen": 1}')
+	file.close()
+	again = Progress.new(path)
+	check([again.manner, again.challenges.size(), again.by_deck.ombre, again.heroes, again.fullscreen], [AiPlayer.STYLES.size() - 1, 0, [0, 0], {}, false], "fichier abîmé toléré")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
 
 ## Des matchs entiers entre deux adversaires automatiques, pour détecter blocages et incohérences.
@@ -594,7 +666,7 @@ func test_full_matches() -> void:
 	var lengths := {}
 	for s in 200:
 		var m := MatchState.new(s)
-		var ok := Runner.play(m, [AiPlayer.new(0, s, s % 3), AiPlayer.new(1, s + 1000, (s / 3) % 3)])
+		var ok := Runner.play(m, [AiPlayer.new(0, s, s % 3, s % 4), AiPlayer.new(1, s + 1000, (s / 3) % 3, (s / 4) % 4)])
 		check(ok, true, "match %d terminé sans coup refusé" % s)
 		check(m.round_number <= 5, true, "5 manches au plus")
 		lengths[m.round_number] = lengths.get(m.round_number, 0) + 1

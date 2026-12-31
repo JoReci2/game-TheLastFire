@@ -1,7 +1,7 @@
 # TheLastFire
 
 Jeu de cartes 1v1 inspiré du Gwent, avec une économie entre les manches inspirée de Counter-Strike et Valorant.
-40 héros de légende (livres anciens, contes et mythologies), chacun avec un pouvoir unique, en deux decks de 20 cartes : l'Alliance (gentils) et l'Ombre (méchants). Le camp est tiré au sort, puis chaque joueur retire jusqu'à 2 cartes du deck adverse. Toutes les cartes sont disponibles dès le départ. Une carte posée à l'avant peut attaquer une carte adverse ; à l'arrière, elle est à l'abri. Le jeu se joue sur Mac contre l'ordinateur.
+40 héros de légende (livres anciens, contes et mythologies), chacun avec un pouvoir unique, en deux decks de 20 cartes : l'Alliance (gentils) et l'Ombre (méchants). Le camp est tiré au sort, puis chaque joueur retire jusqu'à 2 cartes du deck adverse. Toutes les cartes sont disponibles dès le départ. Une carte posée à l'avant peut attaquer une carte adverse ; à l'arrière, elle est à l'abri. Six héros de soutien n'ont leur pouvoir qu'à l'arrière. Le jeu se joue sur Mac contre l'ordinateur.
 
 ## Lancer le jeu
 
@@ -9,7 +9,13 @@ Ouvrir `project.godot` avec [Godot 4.8](https://godotengine.org/download/macos/)
 
 Au premier lancement, le joueur crée son personnage en choisissant son logo parmi ceux des 40 héros. C'est lui que l'adversaire voit. Il se change ensuite dans Jouer, « Changer d'apparence ».
 
-Chaque match terminé rapporte de l'expérience en Entraînement, et plus tard en Décontracté : 100 XP pour une victoire, 40 pour une défaite.
+Le menu propose d'abord un match guidé, contre un adversaire facile et sans chrono. En Entraînement, on choisit ensuite la difficulté et
+le style de l'adversaire (Équilibré, Agressif, Économe, Piégeur, ou au hasard). Six défis donnent chacun 100 XP la première fois.
+
+Au clavier pendant un match : la liste des touches est dans Paramètres.
+
+Chaque match terminé rapporte de l'expérience en Entraînement, et plus tard en Décontracté : 100, 120 ou 150 XP pour une victoire
+en Facile, Normal ou Difficile, 40 pour une défaite.
 Le niveau du joueur montre sa progression et ne débloque rien.
 
 Chaque niveau, de 2 à 20, donne une récompense visuelle : un titre, un cadre de portrait ou un dos de cartes. S'y ajoutent
@@ -58,7 +64,10 @@ lancement, macOS la bloque. Il faut alors l'autoriser dans Réglages Système > 
 - Ajouter ou changer un effet : le nom du pouvoir, le texte et le type (`buff` ou `debuff`) sont dans `card_db.gd`, la règle dans `match_state.gd` (`_arrive` pour un effet
   à l'arrivée, `power_of` pour un effet permanent), l'intérêt pour l'ordinateur dans `ai_player.gd`.
 - L'attaque directe est dans `match_state.gd` : `play()` pose la carte, puis `attack()` désigne sa cible ou renonce (0). `RIPOSTE` règle la riposte.
-- `scripts/core/progress.gd` : difficulté choisie, apparence, chrono, résultats, expérience et volumes, conservés d'un match à l'autre.
+- Les soutiens sont la liste `SUPPORTS` de `card_db.gd`. Les styles de l'adversaire (`STYLES`) et les cartes qu'il retire (`THREATS`) sont dans `ai_player.gd` :
+  après un changement de Force, mesurer de nouveau l'équilibre.
+- `scripts/core/challenges.gd` : les défis. `scripts/ui/coach.gd` : les conseils du match guidé.
+- `scripts/core/progress.gd` : difficulté et style choisis, apparence, chrono, résultats, statistiques, défis, expérience et volumes, conservés d'un match à l'autre.
 - Ajouter une récompense : son niveau et son nom sont dans `scripts/core/rewards.gd`, son dessin dans `scripts/ui/reward_art.gd`.
 - `scripts/ui/` : écrans et animations. La charte (couleurs, polices, décors) est dans `style.gd`, les effets dans `fx.gd`.
   Les règles avancent tout de suite ; `main.gd` joue ensuite l'animation, puis redessine l'écran.

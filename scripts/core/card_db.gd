@@ -20,6 +20,9 @@ const DECKS := {
 		"moriarty", "silver", "reine", "chapelier", "sorciere", "morgane", "baba_yaga", "meduse", "loki", "anubis"]},
 }
 
+## Les soutiens : leur pouvoir n'agit que s'ils sont posés à l'arrière.
+const SUPPORTS := ["merlin", "cyrano", "robin", "moriarty", "sorciere", "anubis"]
+
 ## Les proies de Van Helsing.
 const MONSTERS := ["dracula", "carmilla", "creature", "cthulhu"]
 
@@ -34,9 +37,9 @@ const CARDS := {
 
 	"dracula": {"name": "Dracula", "cost": 3, "power": 6, "choice": "enemy",
 		"skill": "Morsure", "kind": "debuff", "text": "-2 à une carte adverse, puis -1 à chaque carte que vous jouez."},
-	"van_helsing": {"name": "Van Helsing", "cost": 2, "power": 4, "choice": "",
+	"van_helsing": {"name": "Van Helsing", "cost": 2, "power": 5, "choice": "",
 		"skill": "Chasseur de monstres", "kind": "buff", "text": "+4 si Dracula, Carmilla, la Créature ou Cthulhu est en face."},
-	"creature": {"name": "La Créature", "cost": 2, "power": 3, "choice": "",
+	"creature": {"name": "La Créature", "cost": 2, "power": 4, "choice": "",
 		"skill": "Corps recousu", "kind": "buff", "text": "+1 par carte dans votre défausse (max 4)."},
 	"jekyll": {"name": "Jekyll", "cost": 2, "power": 3, "choice": "",
 		"skill": "La potion", "kind": "buff", "text": "Gardé d'une manche à l'autre, devient Hyde : Force 9."},
@@ -59,34 +62,34 @@ const CARDS := {
 		"skill": "Nautilus", "kind": "buff", "text": "Peut attaquer même depuis l'arrière."},
 	"dartagnan": {"name": "D'Artagnan", "cost": 2, "power": 4, "choice": "",
 		"skill": "Un pour tous", "kind": "buff", "text": "+2 par autre carte sur la même ligne que lui (max 6)."},
-	"milady": {"name": "Milady", "cost": 2, "power": 4, "choice": "enemy",
+	"milady": {"name": "Milady", "cost": 2, "power": 5, "choice": "enemy",
 		"skill": "Intrigue", "kind": "debuff", "text": "Annule le bonus d'une carte adverse."},
-	"monte_cristo": {"name": "Monte-Cristo", "cost": 2, "power": 3, "choice": "",
+	"monte_cristo": {"name": "Monte-Cristo", "cost": 2, "power": 4, "choice": "",
 		"skill": "Vengeance", "kind": "buff", "text": "+4 si vous avez perdu la manche d'avant."},
 	"lupin": {"name": "Arsène Lupin", "cost": 3, "power": 3, "choice": "",
 		"skill": "Cambriolage", "kind": "debuff", "text": "L'adversaire perd une carte de sa main, au hasard."},
 	"holmes": {"name": "Sherlock Holmes", "cost": 1, "power": 4, "choice": "",
 		"skill": "Déduction", "kind": "debuff", "text": "Révèle 2 cartes de la main adverse."},
 	"moriarty": {"name": "Moriarty", "cost": 2, "power": 4, "choice": "",
-		"skill": "La toile", "kind": "debuff", "text": "Tant qu'il est en jeu, -1 à chaque carte que l'adversaire pose."},
+		"skill": "La toile", "kind": "debuff", "text": "À l'arrière : -1 à chaque carte que l'adversaire pose ensuite."},
 	"silver": {"name": "Long John Silver", "cost": 4, "power": 7, "choice": "",
 		"skill": "Le trésor", "kind": "buff", "text": "+3 braises s'il est encore en jeu à la fin de la manche."},
 	"cyrano": {"name": "Cyrano", "cost": 2, "power": 4, "choice": "ally",
-		"skill": "Le souffleur", "kind": "buff", "text": "Une autre de vos cartes gagne autant de Force que lui."},
-	"quichotte": {"name": "Don Quichotte", "cost": 2, "power": 3, "choice": "",
+		"skill": "Le souffleur", "kind": "buff", "text": "À l'arrière : une autre de vos cartes gagne autant de Force que lui."},
+	"quichotte": {"name": "Don Quichotte", "cost": 2, "power": 4, "choice": "",
 		"skill": "Moulins à vent", "kind": "buff", "text": "+5 si l'adversaire a une carte de Force 8 ou plus."},
 
-	"alice": {"name": "Alice", "cost": 3, "power": 5, "choice": "mode",
+	"alice": {"name": "Alice", "cost": 3, "power": 6, "choice": "mode",
 		"skill": "Bois-moi !", "kind": "buff", "text": "Au choix : grandit (+3), ou rapetisse (hors d'atteinte)."},
 	"reine": {"name": "Reine de cœur", "cost": 4, "power": 7, "choice": "enemy",
 		"skill": "Coupez-lui la tête", "kind": "debuff", "text": "Élimine une carte de Force 3 ou moins."},
 	"chapelier": {"name": "Chapelier fou", "cost": 2, "power": 4, "choice": "enemy",
 		"skill": "Coup de folie", "kind": "debuff", "text": "Une carte adverse tombe à une Force au hasard, de 1 à 5."},
 	"sorciere": {"name": "Sorcière de l'Ouest", "cost": 3, "power": 6, "choice": "",
-		"skill": "Singes volants", "kind": "debuff", "text": "3 singes font chacun -1 à une carte adverse au hasard."},
+		"skill": "Singes volants", "kind": "debuff", "text": "À l'arrière : 4 singes font chacun -1 à une carte adverse au hasard."},
 	"pinocchio": {"name": "Pinocchio", "cost": 2, "power": 4, "choice": "",
 		"skill": "Le nez qui s'allonge", "kind": "buff", "text": "+1 à chaque carte que vous jouez après lui."},
-	"chat_botte": {"name": "Le Chat botté", "cost": 2, "power": 3, "choice": "",
+	"chat_botte": {"name": "Le Chat botté", "cost": 2, "power": 4, "choice": "",
 		"skill": "Marquis de Carabas", "kind": "buff", "text": "Votre autre carte la plus faible monte à Force 6."},
 	"chaperon": {"name": "Chaperon rouge", "cost": 1, "power": 3, "choice": "",
 		"skill": "Sauvée du loup", "kind": "buff", "text": "Éliminée, elle revient une fois avec Force 5."},
@@ -94,27 +97,27 @@ const CARDS := {
 	"arthur": {"name": "Roi Arthur", "cost": 3, "power": 6, "choice": "",
 		"skill": "Table ronde", "kind": "buff", "text": "+1 à toutes vos autres cartes."},
 	"merlin": {"name": "Merlin", "cost": 2, "power": 3, "choice": "",
-		"skill": "Le mentor", "kind": "buff", "text": "+2 à 2 cartes de votre main."},
+		"skill": "Le mentor", "kind": "buff", "text": "À l'arrière : +3 à 2 cartes de votre main."},
 	"morgane": {"name": "Morgane", "cost": 2, "power": 5, "choice": "enemy",
 		"skill": "Discorde", "kind": "debuff", "text": "-1 à une carte adverse par autre carte de son camp (max 5)."},
 	"robin": {"name": "Robin des Bois", "cost": 3, "power": 4, "choice": "",
-		"skill": "Donner aux pauvres", "kind": "buff", "text": "+2 à vos 2 autres cartes les plus faibles."},
+		"skill": "Donner aux pauvres", "kind": "buff", "text": "À l'arrière : +3 à vos 2 autres cartes les plus faibles."},
 	"baba_yaga": {"name": "Baba Yaga", "cost": 3, "power": 5, "choice": "",
 		"skill": "Isba sur pattes", "kind": "buff", "text": "À la fin de la manche, revient dans votre main."},
-	"golem": {"name": "Golem", "cost": 3, "power": 8, "choice": "",
+	"golem": {"name": "Golem", "cost": 4, "power": 8, "choice": "",
 		"skill": "Corps d'argile", "kind": "buff", "text": "Immunisé contre les effets adverses."},
 	"wukong": {"name": "Sun Wukong", "cost": 3, "power": 5, "choice": "",
 		"skill": "Poil magique", "kind": "buff", "text": "Crée un clone de Force 3."},
-	"mulan": {"name": "Mulan", "cost": 2, "power": 3, "choice": "",
+	"mulan": {"name": "Mulan", "cost": 2, "power": 4, "choice": "",
 		"skill": "Identité secrète", "kind": "buff", "text": "+4 à la fin de la manche."},
 	"meduse": {"name": "Méduse", "cost": 1, "power": 3, "choice": "enemy",
-		"skill": "Regard de pierre", "kind": "debuff", "text": "Fige une carte adverse : sa Force ne change plus."},
+		"skill": "Regard de pierre", "kind": "debuff", "text": "Fige une carte adverse : sa Force ne peut plus monter."},
 	"hercule": {"name": "Hercule", "cost": 5, "power": 8, "choice": "",
 		"skill": "Les travaux", "kind": "buff", "text": "+2 par carte adverse éliminée dans la manche (max 6)."},
 	"loki": {"name": "Loki", "cost": 2, "power": 4, "choice": "",
 		"skill": "Métamorphose", "kind": "buff", "text": "Prend la Force de la carte adverse la plus forte."},
-	"anubis": {"name": "Anubis", "cost": 4, "power": 4, "choice": "discard",
-		"skill": "Maître des morts", "kind": "buff", "text": "Reprenez en main un de vos héros éliminé, ou joué à une manche d'avant."},
+	"anubis": {"name": "Anubis", "cost": 4, "power": 3, "choice": "discard",
+		"skill": "Maître des morts", "kind": "buff", "text": "À l'arrière : reprenez en main un héros de votre défausse."},
 }
 
 
@@ -124,6 +127,10 @@ static func get_card(id: String) -> Dictionary:
 
 static func cost(id: String) -> int:
 	return CARDS[id].cost
+
+
+static func is_support(id: String) -> bool:
+	return id in SUPPORTS
 
 
 ## Un héros peut être gardé, défaussé et repris ; pas une Recrue ni un clone.
