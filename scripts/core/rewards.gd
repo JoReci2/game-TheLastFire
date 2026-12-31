@@ -1,9 +1,9 @@
 class_name Rewards
 extends RefCounted
-## Récompenses de niveau, uniquement visuelles : une par niveau, de 2 à 20, plus deux tenues tous les 5 niveaux.
+## Récompenses de niveau, uniquement visuelles : une par niveau, de 2 à 20, plus deux couleurs de logo tous les 5 niveaux.
 ## Elles ne changent ni les cartes, ni les braises, ni les règles. Leur dessin est dans reward_art.gd.
 
-const KINDS := {"title": "Titre", "frame": "Cadre", "back": "Dos de carte"}
+const KINDS := {"title": "Titre", "frame": "Cadre", "back": "Dos de carte", "color": "Couleur"}
 
 const LIST: Array[Dictionary] = [
 	{"level": 2, "kind": "title", "id": "porte_flamme", "name": "Porte-flamme"},
@@ -28,47 +28,34 @@ const LIST: Array[Dictionary] = [
 ]
 
 
-## Tenues alternatives d'un héros, une par camp à chaque palier. Leur dessin est dans art/personnages/tenues.js.
-const OUTFITS: Array[Dictionary] = [
-	{"level": 5, "kind": "outfit", "id": "arthur_hiver", "hero": "arthur", "name": "Roi d'hiver"},
-	{"level": 5, "kind": "outfit", "id": "loki_givre", "hero": "loki", "name": "Géant du givre"},
-	{"level": 10, "kind": "outfit", "id": "alice_coeur", "hero": "alice", "name": "As de cœur"},
-	{"level": 10, "kind": "outfit", "id": "dracula_bal", "hero": "dracula", "name": "Bal masqué"},
-	{"level": 15, "kind": "outfit", "id": "mulan_lanternes", "hero": "mulan", "name": "Fête des lanternes"},
-	{"level": 15, "kind": "outfit", "id": "morgane_etoiles", "hero": "morgane", "name": "Nuit étoilée"},
-	{"level": 20, "kind": "outfit", "id": "wukong_ciel", "hero": "wukong", "name": "Roi céleste"},
-	{"level": 20, "kind": "outfit", "id": "meduse_or", "hero": "meduse", "name": "Reine dorée"},
+## Couleurs du logo du joueur, deux à chaque palier. Leurs teintes sont dans reward_art.gd.
+const COLORS: Array[Dictionary] = [
+	{"level": 5, "kind": "color", "id": "givre", "name": "Givre"},
+	{"level": 5, "kind": "color", "id": "braise", "name": "Braise"},
+	{"level": 10, "kind": "color", "id": "emeraude", "name": "Émeraude"},
+	{"level": 10, "kind": "color", "id": "amethyste", "name": "Améthyste"},
+	{"level": 15, "kind": "color", "id": "sable", "name": "Sable"},
+	{"level": 15, "kind": "color", "id": "minuit", "name": "Minuit"},
+	{"level": 20, "kind": "color", "id": "or", "name": "Or"},
+	{"level": 20, "kind": "color", "id": "aurore", "name": "Aurore"},
 ]
 
 
 ## La récompense demandée, ou un dictionnaire vide.
 static func find(kind: String, id: String) -> Dictionary:
-	for reward in LIST:
-		if reward.kind == kind and reward.id == id:
-			return reward
-	return {}
-
-
-static func of_kind(kind: String) -> Array[Dictionary]:
-	return LIST.filter(func(r: Dictionary) -> bool: return r.kind == kind)
-
-
-## La tenue demandée, ou un dictionnaire vide si c'est un héros dans son habit d'origine.
-static func outfit(id: String) -> Dictionary:
-	for reward in OUTFITS:
+	for reward in of_kind(kind):
 		if reward.id == id:
 			return reward
 	return {}
 
 
-## Le héros d'une apparence, avec ou sans tenue alternative.
-static func hero_of(look: String) -> String:
-	return outfit(look).get("hero", look)
+static func of_kind(kind: String) -> Array[Dictionary]:
+	return (LIST + COLORS).filter(func(r: Dictionary) -> bool: return r.kind == kind)
 
 
 ## Les récompenses obtenues en passant du niveau `before` au niveau `after`.
 static func between(before: int, after: int) -> Array[Dictionary]:
-	return (LIST + OUTFITS).filter(func(r: Dictionary) -> bool: return r.level > before and r.level <= after)
+	return (LIST + COLORS).filter(func(r: Dictionary) -> bool: return r.level > before and r.level <= after)
 
 
 ## Les récompenses du prochain niveau qui en donne, ou une liste vide quand tout est obtenu.
@@ -79,17 +66,17 @@ static func next(level: int) -> Array[Dictionary]:
 	return []
 
 
-## « Titre « Stratège » et 2 tenues »
+## « Titre « Stratège » et 2 couleurs »
 static func describe(rewards: Array[Dictionary]) -> String:
 	var parts: Array[String] = []
-	var outfits := 0
+	var colors := 0
 	for reward in rewards:
-		if reward.kind == "outfit":
-			outfits += 1
+		if reward.kind == "color":
+			colors += 1
 		else:
 			parts.append("%s « %s »" % [KINDS[reward.kind], reward.name])
-	if outfits > 0:
-		parts.append("%d tenues" % outfits)
+	if colors > 0:
+		parts.append("%d couleurs" % colors)
 	return " et ".join(parts)
 
 
@@ -103,11 +90,3 @@ static func random_gear(level: int) -> Dictionary:
 				ids.append(reward.id)
 		gear[kind] = ids.pick_random()
 	return gear
-
-
-## L'apparence de l'ordinateur : une fois sur deux, la tenue de son héros si elle est proche du niveau du joueur.
-static func random_look(hero: String, level: int) -> String:
-	for reward in OUTFITS:
-		if reward.hero == hero and reward.level <= level + 3 and randf() < 0.5:
-			return reward.id
-	return hero

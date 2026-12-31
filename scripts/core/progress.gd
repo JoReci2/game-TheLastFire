@@ -16,8 +16,8 @@ const XP_MAX := 1_000_000_000
 var path: String
 var level := AiPlayer.Level.EASY  ## difficulté choisie
 var timed := true   ## matchs avec chrono
-var look := ""      ## héros (ou sa tenue) qui représente le joueur, ou "" pour suivre le camp tiré au sort
-var gear := {"title": "", "frame": "", "back": ""}  ## récompenses portées, "" pour aucune
+var look := ""      ## héros dont le logo représente le joueur, ou "" tant qu'il n'a pas créé son personnage
+var gear := {"title": "", "frame": "", "back": "", "color": ""}  ## récompenses portées, "" pour aucune
 var played := 0
 var won := 0
 var xp := 0          ## expérience totale, dont se déduit le niveau du joueur
@@ -92,7 +92,7 @@ func save() -> void:
 	if file == null:
 		push_warning("Progression non sauvegardée : %s" % error_string(FileAccess.get_open_error()))
 		return
-	file.store_string(JSON.stringify({"version": 7, "level": level, "timed": timed, "look": look, "gear": gear, "played": played, "won": won, "xp": xp,
+	file.store_string(JSON.stringify({"version": 8, "level": level, "timed": timed, "look": look, "gear": gear, "played": played, "won": won, "xp": xp,
 		"music": music, "effects": effects, "muted": muted}))
 
 
@@ -111,7 +111,7 @@ func _load() -> void:
 	won = maxi(0, _number(data, "won"))
 	# Une sauvegarde d'avant l'expérience compte les matchs déjà joués, tous à l'entraînement.
 	xp = clampi(_number(data, "xp", won * XP_WIN + maxi(0, played - won) * XP_LOSS), 0, XP_MAX)
-	look = _look(data.get("look", ""))  # après l'expérience, dont dépendent les tenues
+	look = _look(data.get("look", ""))
 	var worn: Variant = data.get("gear")
 	if worn is Dictionary:
 		for kind: String in gear:
@@ -126,12 +126,14 @@ func _number(data: Dictionary, key: String, default := 0) -> int:
 	return int(value) if value is float or value is int else default
 
 
-## L'identifiant d'un héros existant ou d'une tenue déjà obtenue, sinon "". Une tenue trop avancée rend son héros.
+## L'identifiant d'un héros existant, sinon "". Une ancienne tenue (« loki_givre ») donne son héros.
 func _look(id: Variant) -> String:
-	if id is String and not Rewards.outfit(id).is_empty():
-		var outfit := Rewards.outfit(id)
-		return id if outfit.level <= player_level() else outfit.hero
-	return id if id is String and CardDB.CARDS.has(id) and CardDB.is_hero(id) else ""
+	if not id is String:
+		return ""
+	for hero: String in [id, id.left(maxi(0, id.rfind("_")))]:
+		if CardDB.CARDS.has(hero) and CardDB.is_hero(hero):
+			return hero
+	return ""
 
 
 ## L'identifiant d'une récompense déjà obtenue, sinon "".

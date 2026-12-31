@@ -246,7 +246,7 @@ func fling(unit: CardView) -> void:
 	pop("Éliminée", at + ghost.size / 2 + Vector2(60, -14), 50)
 
 
-## Plan rapproché sur le personnage dont la capacité détruit ou retourne une unité.
+## Plan rapproché sur le logo du héros dont la capacité détruit ou retourne une unité.
 func close_up(id: String, title: String, japanese: String, seconds: float) -> void:
 	var cut := CloseUp.new()
 	cut.deck = CardDB.deck_of(id)

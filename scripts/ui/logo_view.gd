@@ -1,14 +1,16 @@
 class_name LogoView
 extends Control
-## Le logo d'un héros ou d'un joueur sur sa pastille, aux couleurs de son camp.
+## Le logo d'un héros ou d'un joueur sur sa pastille.
 
 var deck := CardDB.ALLIANCE
+var color := ""      ## couleur obtenue avec les niveaux, ou "" pour celle du camp
 var logo: Texture2D  ## gardé ici : une image libérée pendant le dessin s'affiche en blanc
 
 
-static func create(id: String, rect: Rect2, side := "") -> LogoView:
+static func create(id: String, rect: Rect2, side := "", tint := "") -> LogoView:
 	var v := LogoView.new()
 	v.deck = side if side != "" else CardDB.deck_of(id)
+	v.color = tint
 	v.logo = Style.logo(id)
 	v.position = rect.position
 	v.size = rect.size
@@ -18,8 +20,4 @@ static func create(id: String, rect: Rect2, side := "") -> LogoView:
 
 
 func _draw() -> void:
-	var middle := size / 2
-	var radius := minf(size.x, size.y) / 2
-	draw_circle(middle, radius, Style.PAPER, true, -1.0, true)
-	draw_circle(middle, radius * 0.95, Style.accent(deck), true, -1.0, true)
-	draw_texture_rect(logo, Rect2(middle - Vector2.ONE * radius * 0.6, Vector2.ONE * radius * 1.2), false)
+	RewardArt.draw_badge(self, logo, color, deck, size / 2, minf(size.x, size.y) / 2)

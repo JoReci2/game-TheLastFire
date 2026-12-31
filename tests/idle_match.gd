@@ -5,6 +5,7 @@ extends SceneTree
 func _initialize() -> void:
 	var main: Control = load("res://scenes/main.tscn").instantiate()
 	main.progress = Progress.new("user://test_idle.json")
+	main.progress.look = "arthur"  # personnage déjà créé
 	root.add_child(main)
 	await process_frame
 	main.start_match(true)

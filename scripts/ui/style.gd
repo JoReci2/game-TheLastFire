@@ -15,7 +15,7 @@ const BODY := preload("res://assets/fonts/MPLUSRounded1c-Bold.ttf")
 const TITLE := preload("res://assets/fonts/Kanit-ExtraBoldItalic.ttf")
 const JAPANESE := preload("res://assets/fonts/DelaGothicOne-Regular.ttf")
 
-## La carte qui représente chaque camp.
+## Le héros dont le logo représente chaque camp.
 const LEADERS := {"alliance": "arthur", "ombre": "dracula"}
 
 
@@ -41,10 +41,6 @@ static func draw_logo(on: CanvasItem, texture: Texture2D, dark: bool, rect: Rect
 	on.draw_rect(rect, accent(CardDB.SHADOW if dark else CardDB.ALLIANCE) * shade)
 	var side := minf(rect.size.x, rect.size.y) * fill
 	on.draw_texture_rect(texture, Rect2(rect.get_center() - Vector2.ONE * side / 2, Vector2.ONE * side), false, shade)
-
-
-static func portrait(id: String) -> Texture2D:
-	return load("res://assets/personnages/%s.webp" % id)
 
 
 static func box(color: Color, skewed := true, radius := 5) -> StyleBoxFlat:

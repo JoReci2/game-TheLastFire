@@ -7,13 +7,13 @@ Jeu de cartes 1v1 inspiré du Gwent, avec une économie entre les manches inspir
 
 Ouvrir `project.godot` avec [Godot 4.8](https://godotengine.org/download/macos/), puis appuyer sur Lecture.
 
-Dans Jouer, « Changer d'apparence » choisit le héros que l'adversaire voit pendant le match, parmi les 40.
+Au premier lancement, le joueur crée son personnage en choisissant son logo parmi ceux des 40 héros. C'est lui que l'adversaire voit. Il se change ensuite dans Jouer, « Changer d'apparence ».
 
 Chaque match terminé rapporte de l'expérience en Entraînement, et plus tard en Décontracté : 100 XP pour une victoire, 40 pour une défaite.
 Le niveau du joueur montre sa progression et ne débloque rien.
 
 Chaque niveau, de 2 à 20, donne une récompense visuelle : un titre, un cadre de portrait ou un dos de cartes. S'y ajoutent
-deux tenues alternatives tous les 5 niveaux. Tout se choisit dans Apparence (onglets Tenues et Récompenses), et ne changent ni les cartes, ni les braises, ni les règles.
+deux couleurs de logo tous les 5 niveaux. Elles se choisissent dans Apparence (onglets Couleurs et Récompenses), et ne changent ni les cartes, ni les braises, ni les règles.
 
 ## Tester
 
@@ -62,11 +62,12 @@ lancement, macOS la bloque. Il faut alors l'autoriser dans Réglages Système > 
 - Ajouter une récompense : son niveau et son nom sont dans `scripts/core/rewards.gd`, son dessin dans `scripts/ui/reward_art.gd`.
 - `scripts/ui/` : écrans et animations. La charte (couleurs, polices, décors) est dans `style.gd`, les effets dans `fx.gd`.
   Les règles avancent tout de suite ; `main.gd` joue ensuite l'animation, puis redessine l'écran.
-- `assets/` : images des cartes et des personnages, polices sous licence libre OFL.
+- `assets/` : logos, sons et polices sous licence libre OFL.
 - `scripts/ui/sound.gd` : bruitages et musique. Les sons de `assets/sons/` sont calculés par `python3 art/sons/composer.py [noms]`
   (avec numpy et ffmpeg), donc sans licence à suivre.
-- `art/personnages/` : source des personnages, dessinés en SVG (`heros.js` : les héros, `tenues.js` : leurs tenues alternatives, `persos.js` : le dessin commun). Après une modification, relancer
-  `node art/personnages/rendre.cjs [cartes]` (avec Playwright) pour refaire les images.
+- `assets/logos/` : un logo SVG par héros, nommé comme sa carte. Une seule couleur (blanc), sans contour ; ce qui est noir dans un masque est un trou,
+  où se voit la couleur du camp. Pour en changer un, il suffit de modifier ou de remplacer son fichier (repère de 100 × 100). Pour un nouveau logo, cocher
+  Mipmaps > Generate dans l'onglet Importer de Godot.
 
 ## Charte graphique
 

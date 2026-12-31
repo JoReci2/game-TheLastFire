@@ -191,3 +191,32 @@ static func _along(r: Rect2, step: float, draw: Callable) -> void:
 static func _crown(on: CanvasItem, base: Vector2, s: float, color := Style.SUN) -> void:
 	Style.smooth(on, [base + Vector2(-1, 0) * s, base + Vector2(-1.1, -1) * s, base + Vector2(-0.5, -0.55) * s, base + Vector2(0, -1.3) * s,
 		base + Vector2(0.5, -0.55) * s, base + Vector2(1.1, -1) * s, base + Vector2(1, 0) * s], color)
+
+
+# --- Couleurs de logo ----------------------------------------------------------
+
+const LOGO_COLORS := {
+	"givre": [Color("58c4ea")], "braise": [Color("ff8a2b")], "emeraude": [Color("1fae74")], "amethyste": [Color("a57bff")],
+	"sable": [Color("d1a050")], "minuit": [Color("3a4688")], "or": [Color("e0a800")],
+	"aurore": [Color("35b8ff"), Color("a57bff"), Color("ff5a8a")],
+}
+
+
+## Le logo d'un joueur ou d'un héros sur sa pastille. Sans couleur choisie, elle prend celle du camp.
+static func draw_badge(on: CanvasItem, logo: Texture2D, color: String, deck: String, middle: Vector2, radius: float) -> void:
+	on.draw_circle(middle, radius, Style.PAPER, true, -1.0, true)
+	var inner := radius * 0.95
+	var tints: Array = LOGO_COLORS.get(color, [Style.accent(deck)])
+	if tints.size() == 1:
+		on.draw_circle(middle, inner, tints[0], true, -1.0, true)
+	else:  # dégradé en diagonale
+		var ring := PackedVector2Array()
+		var colors := PackedColorArray()
+		for i in 64:
+			var way := Vector2.from_angle(i * TAU / 64)
+			var along := (way.dot(Vector2.ONE.normalized()) + 1) / 2 * (tints.size() - 1)
+			var step := mini(int(along), tints.size() - 2)
+			ring.append(middle + way * inner)
+			colors.append(tints[step].lerp(tints[step + 1], along - step))
+		on.draw_polygon(ring, colors)
+	on.draw_texture_rect(logo, Rect2(middle - Vector2.ONE * radius * 0.6, Vector2.ONE * radius * 1.2), false)
