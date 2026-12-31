@@ -51,7 +51,7 @@ static func create(card: Variant, is_compact := false, scale_factor := 1.0, area
 	var v := CardView.new()
 	v.title = CardDB.title(held)
 	v.id = card_id
-	v._art = Style.card_art(card_id)
+	v._art = Style.logo(card_id)
 	v.compact = is_compact
 	v.zoom = scale_factor
 	v.power = CardDB.force(held)
@@ -160,14 +160,8 @@ func _draw_card() -> void:
 	draw_set_transform(Vector2.ZERO)
 
 
-## Le dessin de la carte, recadré sur le visage pour remplir la zone.
 func _draw_art(rect: Rect2, shade: Color) -> void:
-	var full := _art.get_size()
-	var area := Vector2(full.x, full.x * rect.size.y / rect.size.x)
-	if area.y > full.y:
-		area = Vector2(full.y * rect.size.x / rect.size.y, full.y)
-	var from := Vector2((full.x - area.x) / 2, clampf(full.y * 0.37 - area.y / 2, 0, full.y - area.y))
-	draw_texture_rect_region(_art, rect, Rect2(from, area), shade)
+	Style.draw_logo(self, _art, CardDB.deck_of(id) == CardDB.SHADOW, rect, shade)
 
 
 func _draw_wide() -> void:
@@ -296,10 +290,11 @@ func _draw_unit() -> void:
 		draw_colored_polygon(shape, Style.NIGHT)
 		_draw_back(Rect2(14, 2, size.x - 28, size.y - 4))
 		return
-	var uvs := PackedVector2Array()
-	for p in shape:
-		uvs.append(Vector2(0.5 + (p.x - size.x / 2) / size.x * 0.74, 0.435 + (p.y / size.y - 0.5) * 0.74 * 0.7255 * size.y / size.x))
-	draw_colored_polygon(shape, Color(0.72, 0.9, 1.0) if status == "Figée" else Color.WHITE, uvs, _art)
+	var shade := Color(0.72, 0.9, 1.0) if status == "Figée" else Color.WHITE
+	Style.gradient(self, shape, (Color("5a0f4a") if dark else Color("2f9df5")) * shade, (Color("d02a68") if dark else Color("9fe2ff")) * shade)
+	var top := 17.0 if status != "" else 2.0
+	var side := size.y - 21 - top
+	draw_texture_rect(_art, Rect2((size.x - side) / 2 + 3, top, side, side), false, shade)
 	if status != "":
 		draw_colored_polygon(Style.slanted(Rect2(3, 0, size.x - 6, 17)), Color(Style.INK, 0.85))
 		draw_string(Style.BODY, Vector2(4, 13), status, HORIZONTAL_ALIGNMENT_CENTER, size.x, Style.fit(Style.BODY, status, 13, size.x - 12), Style.SUN)

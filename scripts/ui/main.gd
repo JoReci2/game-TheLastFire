@@ -703,21 +703,10 @@ func _button(text: String, rect: Rect2, action: Callable, primary := false) -> B
 	return b
 
 
-func _portrait(id: String, rect: Rect2, crop := Rect2()) -> TextureRect:
-	var t := TextureRect.new()
-	t.texture = Style.portrait(id)
-	if crop.has_area():
-		var part := AtlasTexture.new()
-		part.atlas = t.texture
-		part.region = crop
-		t.texture = part
-	t.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	t.position = rect.position
-	t.size = rect.size
-	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	screen.add_child(t)
-	return t
+func _logo(id: String, rect: Rect2, deck := "") -> LogoView:
+	var view := LogoView.create(Rewards.hero_of(id), rect, deck)  # une tenue garde le logo de son héros
+	screen.add_child(view)
+	return view
 
 
 func _bar(side: int, pos: Vector2, details: String, color: Color) -> void:
@@ -748,8 +737,8 @@ func show_menu() -> void:
 	fx.clear()
 	sound.music("menu")
 	_new_screen(Backdrop.create(Backdrop.Mode.MENU, CardDB.ALLIANCE))
-	var good := _portrait("arthur", Rect2(-50, 92, 480, 640))
-	var evil := _portrait("dracula", Rect2(848, 92, 480, 640))
+	var good := _logo("arthur", Rect2(70, 270, 320, 320))
+	var evil := _logo("dracula", Rect2(890, 270, 320, 320))
 	_slide(good, Vector2(-120, 0), 0.5)
 	_slide(evil, Vector2(120, 0), 0.5)
 	var japanese := _headline("最後の炎", Vector2(0, 34), 54, Style.SUN, Style.INK, true)
@@ -771,8 +760,8 @@ func show_play() -> void:
 	game = null
 	_new_screen(Backdrop.create(Backdrop.Mode.ONE, CardDB.ALLIANCE))
 	ink = Style.INK
-	_portrait(_my_look(CardDB.ALLIANCE), Rect2(890, 150, 440, 587))
-	screen.add_child(FrameView.create({"title": progress.gear.title, "frame": ""}, Rect2(945, 120, 300, 500)))
+	_logo(_my_look(CardDB.ALLIANCE), Rect2(960, 220, 270, 270))
+	screen.add_child(FrameView.create({"title": progress.gear.title, "frame": ""}, Rect2(945, 220, 300, 310)))
 	_button("Changer d'apparence", Rect2(960, 644, 270, 58), show_looks)
 	_label("Jouer", Vector2(60, 28), 48)
 	_panel(Rect2(60, 110, 850, 500))
@@ -811,18 +800,47 @@ func show_looks() -> void:
 		var ids := CardDB.deck_cards(deck)
 		for i in ids.size():
 			var face := LookButton.create(ids[i], ids[i] == Rewards.hero_of(progress.look))
-			face.position = Vector2(82 + (i % 10) * 81, top + 38 + (i / 10) * 106)
+			face.position = Vector2(82 + (i % 10) * 81, top + 40 + (i / 10) * 90)
 			face.pressed.connect(_choose_look.bind(ids[i]))
 			screen.add_child(face)
 		top += 256
 	var look := _my_look(CardDB.ALLIANCE)
-	_portrait(look, Rect2(890, 150, 440, 587))
+	_logo(look, Rect2(960, 220, 270, 270))
 	_look_name()
 	_button("Retour", Rect2(72, 648, 220, 56), show_play, true)
 	var follow := _button("Selon mon camp", Rect2(640, 648, 250, 56), _choose_look.bind(""))
 	follow.tooltip_text = "Le roi Arthur pour l'Alliance, Dracula pour l'Ombre."
 	if progress.look == "":
 		_mark_chosen(follow)
+
+
+## Au tout premier lancement, le joueur choisit le logo qui le représente.
+func show_creation(chosen := "") -> void:
+	_new_screen(Backdrop.create(Backdrop.Mode.ONE, CardDB.ALLIANCE))
+	ink = Style.INK
+	_label("Créez votre personnage", Vector2(60, 24), 48)
+	_panel(Rect2(60, 106, 850, 522))
+	_label("Choisissez votre logo : c'est lui que votre adversaire verra.", Vector2(82, 118), 20)
+	var top := 158.0
+	for deck: String in CardDB.DECKS:
+		_label(CardDB.DECKS[deck].name, Vector2(82, top), 22, Style.accent_dark(deck))
+		var ids := CardDB.deck_cards(deck)
+		for i in ids.size():
+			var tile := LookButton.create(ids[i], ids[i] == chosen)
+			tile.position = Vector2(82 + (i % 10) * 81, top + 36 + (i / 10) * 88)
+			tile.pressed.connect(show_creation.bind(ids[i]))
+			screen.add_child(tile)
+		top += 226
+	if chosen != "":
+		_logo(chosen, Rect2(960, 200, 270, 270))
+		var title := _label(CardDB.get_card(chosen).name, Vector2(930, 490), 30)
+		title.size.x = 330
+		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_label("Vous pourrez en changer à tout moment dans Apparence.", Vector2(82, 658), 16)
+	var start := _button("Commencer", Rect2(960, 640, 270, 66), func() -> void:
+		progress.set_look(chosen)
+		show_menu(), true)
+	start.disabled = chosen == ""
 
 
 func _look_tabs(current: Callable) -> void:
@@ -856,7 +874,7 @@ func show_outfits() -> void:
 		choice.position = Vector2(80 + (i / 2) * 206, 122 + (i % 2) * 250)
 		choice.pressed.connect(_choose_outfit.bind(outfit))
 		screen.add_child(choice)
-	_portrait(_my_look(CardDB.ALLIANCE), Rect2(890, 150, 440, 587))
+	_logo(_my_look(CardDB.ALLIANCE), Rect2(960, 220, 270, 270))
 	_look_name()
 	_button("Retour", Rect2(72, 648, 220, 56), show_play, true)
 	_label("Une tenue change votre portrait, pas vos cartes.\nCliquez de nouveau dessus pour la retirer.", Vector2(330, 650), 16)
@@ -893,7 +911,7 @@ func show_rewards() -> void:
 			choice.pressed.connect(_choose_reward.bind(kind, choice.id))
 			screen.add_child(choice)
 		top += 136 if kind == "title" else 178
-	_portrait(_my_look(CardDB.ALLIANCE), Rect2(918, 122, 350, 470), Rect2(0, 0, 900, 1209))
+	_logo(_my_look(CardDB.ALLIANCE), Rect2(964, 230, 260, 260))
 	screen.add_child(FrameView.create(progress.gear, Rect2(942, 128, 304, 464)))
 	_button("Retour", Rect2(72, 648, 220, 56), show_play, true)
 	var next := _label(_next_reward() + "\nCes récompenses sont visuelles : elles ne donnent aucun avantage.", Vector2(330, 650), 16)
@@ -939,7 +957,7 @@ func _panel(rect: Rect2) -> Panel:
 func show_rules() -> void:
 	_new_screen(Backdrop.create(Backdrop.Mode.ONE, CardDB.ALLIANCE))
 	ink = Style.INK
-	_portrait("arthur", Rect2(890, 150, 440, 587))
+	_logo("arthur", Rect2(960, 220, 270, 270))
 	_label("Règles", Vector2(60, 28), 48)
 	_panel(Rect2(60, 90, 850, 540))
 	_label(RULES, Vector2(82, 102), 15, Style.INK, 810).add_theme_constant_override("line_spacing", -2)
@@ -949,7 +967,7 @@ func show_rules() -> void:
 func show_settings() -> void:
 	_new_screen(Backdrop.create(Backdrop.Mode.ONE, CardDB.ALLIANCE))
 	ink = Style.INK
-	_portrait("arthur", Rect2(890, 150, 440, 587))
+	_logo("arthur", Rect2(960, 220, 270, 270))
 	_label("Paramètres", Vector2(60, 28), 48)
 	_panel(Rect2(60, 130, 800, 460))
 	_volume_line("Musique", 170, progress.music, func(value: int) -> void: progress.set_sound(value, progress.effects, false))
@@ -1159,8 +1177,8 @@ func show_combat(entering := false) -> void:
 	fx.show_turn(game.turn if game.phase == MatchState.Phase.COMBAT else -1)
 	var kind := _choice_kind() if chosen_row >= 0 else ""
 	var preys: Array[int] = game.preys(ME) if my_turn and game.attacker != 0 else ([] as Array[int])
-	var foe_face := _portrait(looks[FOE], Rect2(986, 4, 330, 246), Rect2(0, 150, 900, 671))
-	var my_face := _portrait(looks[ME], Rect2(940, 262, 370, 470), Rect2(0, 90, 900, 1110))
+	var foe_face := _logo(looks[FOE], Rect2(1110, 66, 116, 116), theirs)
+	var my_face := _logo(looks[ME], Rect2(1112, 298, 120, 120), mine)
 	var foe_frame := FrameView.create(gears[FOE], Rect2(986, 16, 284, 178))
 	foe_frame.plate_left = 104  # le total de Force occupe la gauche
 	var my_frame := FrameView.create(gears[ME], Rect2(954, 292, 312, 412))
@@ -1392,7 +1410,7 @@ func _show_result() -> void:
 	result_shown = true
 	_new_screen(Backdrop.create(Backdrop.Mode.VICTORY, deck))
 	ink = Style.INK
-	_slide(_portrait(looks[result.winner] if over else _best_unit(result.winner), Rect2(610, -10, 640, 853)), Vector2(560, 0), 0.42)
+	_slide(_logo(looks[result.winner] if over else _best_unit(result.winner), Rect2(720, 130, 440, 440), deck), Vector2(560, 0), 0.42)
 
 	var title := "Manche gagnée" if won else "Manche perdue"
 	if over:
@@ -1422,7 +1440,7 @@ func _show_result() -> void:
 	var details := _label(lines, Vector2(88, 306), 18, Style.INK, 510)
 	panel.size.y = details.get_line_count() * (details.get_line_height() + 3) + 34
 	if over:
-		screen.add_child(FrameView.create({"title": gears[result.winner].title, "frame": ""}, Rect2(780, 200, 300, 490)))
+		screen.add_child(FrameView.create({"title": gears[result.winner].title, "frame": ""}, Rect2(790, 200, 300, 400)))
 		if xp_gain > 0:
 			_show_xp(panel.position.y + panel.size.y + 14)
 		_button("Rejouer", Rect2(70, 616, 250, 64), start_match.bind(timed), true)

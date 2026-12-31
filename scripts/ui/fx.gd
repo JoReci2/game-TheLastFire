@@ -251,6 +251,6 @@ func close_up(id: String, title: String, japanese: String, seconds: float) -> vo
 	var cut := CloseUp.new()
 	cut.deck = CardDB.deck_of(id)
 	cut.size = size
-	cut.texture = Style.portrait(id)
+	cut.texture = Style.logo(id)
 	_keep(cut)
 	cut.play(title, japanese, seconds)
