@@ -7,6 +7,8 @@ const FOE_DELAY := 1.1
 const START_BANNER := 1.5   ## annonce de qui commence la manche
 const FLIGHT := 0.43       ## une carte vole de la main à sa ligne
 const CLOSE_UP := 1.1      ## plan rapproché d'une capacité qui détruit ou retourne une unité
+const LUNGE := 0.24        ## la carte qui attaque bondit sur sa cible
+const AIM_DELAY := 0.6     ## l'adversaire réfléchit avant de choisir sa cible
 const FLING := 0.38        ## l'unité détruite quitte la ligne
 const HAND_STEP := 156.0
 const ROW_TOP := {FOE: [142.0, 54.0], ME: [298.0, 384.0]}  ## hauteur des lignes Avant et Arrière
@@ -21,6 +23,8 @@ const RULES := """Gagnez 3 manches avant votre adversaire. Une manche se gagne a
 ACHAT. Dépensez vos braises pour choisir jusqu'à 6 cartes. Les places vides deviennent des Recrues gratuites.
 
 COMBAT. Chacun son tour, posez une carte ou passez. Après avoir passé, vous ne jouez plus de la manche. Le premier à jouer est tiré au sort, puis le vainqueur d'une manche commence la suivante.
+
+ATTAQUE. Une carte posée à l'avant peut attaquer une carte adverse : la cible perd la Force de l'attaquant, qui perd la moitié de celle de la cible. À 0, une carte est éliminée. À l'arrière, une carte n'attaque pas et reste à l'abri tant que son camp a une carte à l'avant.
 
 HÉROS. Chaque héros a un seul effet : un bonus pour votre camp (étiquette verte) ou un malus pour l'adversaire (étiquette rose). Aucune carte ne vous pénalise.
 
@@ -340,6 +344,14 @@ func _hand_changes(before: Array[Dictionary], played: Dictionary) -> String:
 func _do_pass(side: int) -> void:
 	if busy():
 		return
+	if game.attacker != 0 and game.turn == side:  # chrono écoulé pendant le choix de la cible
+		game.attack(side, 0)
+		_after_action()
+		if not game.can_pass(side):  # la main est passée à l'autre, ou la manche est finie
+			show_combat()
+			_close_round()
+			_call_player(side)
+			return
 	var before := _snapshot()
 	if not game.pass_round(side):
 		return
@@ -353,16 +365,41 @@ func _do_pass(side: int) -> void:
 	_call_player(side)
 
 
+## La carte qui vient d'arriver à l'avant attaque « prey », ou renonce avec 0.
+func _do_attack(side: int, prey: int) -> void:
+	if busy() or game.attacker == 0 or game.turn != side:
+		return
+	var before := _snapshot()
+	var mine := game._find(game.attacker)
+	var target := game._find(prey)
+	if not game.attack(side, prey):
+		return
+	_after_action()
+	if prey == 0:
+		show_combat()
+		_close_round()
+		_call_player(side)
+		return
+	journal.append("%s attaque %s." % ["Une carte cachée" if _masked(side, mine.unit) else _unit_name(mine.unit), _unit_name(target.unit)])
+	_animate_attack(side, mine.unit, target.unit, before)
+
+
+func _unit_name(unit: Dictionary) -> String:
+	return "Mister Hyde" if unit.id == "jekyll" and unit.has("kept") else CardDB.get_card(unit.id).name
+
+
 func _foe_plays() -> void:
 	var action := ai.choose_action(game)
-	if action.has("pass"):
+	if action.has("prey"):
+		_do_attack(FOE, action.prey)
+	elif action.has("pass"):
 		_do_pass(FOE)
 	else:
 		_do_play(FOE, action.index, action.row, action.choice)
 
 
 func _after_action() -> void:
-	foe_wait = FOE_DELAY
+	foe_wait = AIM_DELAY if game.attacker != 0 else FOE_DELAY
 	auto_left = MatchState.RESULT_SECONDS  # l'animation de fin est comprise : le match reste sous 10 minutes
 	if game.phase == MatchState.Phase.OVER:
 		xp_gain = progress.record_match(game.last_result.winner == ME, mode)
@@ -471,6 +508,42 @@ func _animate_play(side: int, index: int, row: int, before: Array[Dictionary], c
 	for view: CardView in turned:
 		old_places[view] = _center(view)
 	_later(at, _land.bind(index if side == ME else -1, to, before, turned.values(), old_places.values()))
+
+
+## L'attaquant bondit sur sa cible, puis l'écran montre les Forces restantes.
+func _animate_attack(side: int, mine: Dictionary, target: Dictionary, before: Array[Dictionary]) -> void:
+	var from := _view_of(mine)
+	var to := _view_of(target)
+	for shown in unit_views:
+		shown.view.targetable = false
+		shown.view.queue_redraw()
+	if from == null or to == null:
+		_later(0.0, _settle.bind(side, before))
+		return
+	from.z_index = 5
+	var home := from.position
+	var gap := _center(to) - _center(from)
+	var t := create_tween()
+	t.tween_property(from, "position", home + gap * 0.72, LUNGE).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_BACK)
+	t.tween_property(from, "position", home, 0.2).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	sound.play("vol", 0.08)
+	var hit := _center(to)
+	var gone: Array[CardView] = []
+	for view: CardView in [from, to]:
+		if _side_of(mine if view == from else target) < 0:
+			gone.append(view)
+	_later(LUNGE, func() -> void:
+		fx.burst(hit, 26, [Color.WHITE, Style.SUN, Style.accent(game.players[side].deck_id)], 480)
+		if gone.is_empty():
+			sound.play("pose", 0.08)
+		_strike(gone))
+	_later(LUNGE + (FLING if not gone.is_empty() else 0.2), _settle.bind(side, before))
+
+
+func _settle(side: int, before: Array[Dictionary]) -> void:
+	show_combat()
+	_close_round(_show_changes(before))
+	_call_player(side)
 
 
 ## Place où se posera la carte qui vient d'être jouée.
@@ -828,7 +901,7 @@ func show_rules() -> void:
 	_portrait("arthur", Rect2(890, 150, 440, 587))
 	_label("Règles", Vector2(60, 28), 48)
 	_panel(Rect2(60, 90, 850, 540))
-	_label(RULES, Vector2(82, 104), 16, Style.INK, 810).add_theme_constant_override("line_spacing", -2)
+	_label(RULES, Vector2(82, 102), 15, Style.INK, 810).add_theme_constant_override("line_spacing", -2)
 	_button("Retour", Rect2(72, 648, 220, 56), show_menu, true)
 
 
@@ -1044,6 +1117,7 @@ func show_combat(entering := false) -> void:
 	var my_turn := game.phase == MatchState.Phase.COMBAT and game.turn == ME
 	fx.show_turn(game.turn if game.phase == MatchState.Phase.COMBAT else -1)
 	var kind := _choice_kind() if chosen_row >= 0 else ""
+	var preys: Array[int] = game.preys(ME) if my_turn and game.attacker != 0 else ([] as Array[int])
 	var foe_face := _portrait(looks[FOE], Rect2(986, 4, 330, 246), Rect2(0, 150, 900, 671))
 	var my_face := _portrait(looks[ME], Rect2(940, 262, 370, 470), Rect2(0, 90, 900, 1110))
 	var foe_frame := FrameView.create(gears[FOE], Rect2(986, 16, 284, 178))
@@ -1081,6 +1155,12 @@ func show_combat(entering := false) -> void:
 					card.targetable = true
 					card.mouse_filter = Control.MOUSE_FILTER_STOP
 					card.clicked.connect(answer.bind(unit.uid))
+				elif side == FOE and unit.uid in preys:
+					var after := game.forecast(ME, unit.uid)
+					card.targetable = true
+					card.status = "%s, vous -%d" % ["Éliminée" if after.left == 0 else "Reste %d" % after.left, after.loss]
+					card.mouse_filter = Control.MOUSE_FILTER_STOP
+					card.clicked.connect(_do_attack.bind(ME, unit.uid))
 				units.append(card)
 				unit_views.append({"unit": board[u], "view": card})
 			row.set_units(units)
@@ -1117,7 +1197,9 @@ func show_combat(entering := false) -> void:
 		if kind != "":
 			hint = "" if kind in ["mode", "discard"] else ASK[kind]
 		elif selected >= 0:
-			hint = "Cliquez sur une ligne jaune."
+			hint = "Avant : attaque. Arrière : abri."
+		if not preys.is_empty():
+			hint = "Choisissez une cible à attaquer."
 	var foe_seen := game.players[FOE].hand.filter(func(c: Dictionary) -> bool: return c.has("seen") and not game.players[FOE].passed)
 	for i in mini(3, foe_seen.size()):
 		var chip := CardView.create(foe_seen[i], true)
@@ -1139,9 +1221,12 @@ func show_combat(entering := false) -> void:
 		help.position.y = 466
 	_score_label(FOE, Vector2(958, 108), 88)
 	_score_label(ME, Vector2(958, 300), 104)
-	var pass_button := _button("Passer", Rect2(1002, 624, 244, 66), _do_pass.bind(ME), true)
-	pass_button.disabled = not my_turn or not game.can_pass(ME)
-	pass_button.tooltip_text = "Vos 3 meilleures cartes non jouées\nseront gardées, sauf les Recrues."
+	if preys.is_empty():
+		var pass_button := _button("Passer", Rect2(1002, 624, 244, 66), _do_pass.bind(ME), true)
+		pass_button.disabled = not my_turn or not game.can_pass(ME)
+		pass_button.tooltip_text = "Vos 3 meilleures cartes non jouées\nseront gardées, sauf les Recrues."
+	else:
+		_button("Ne pas attaquer", Rect2(1002, 624, 244, 66), _do_attack.bind(ME, 0), true)
 	sheet = CardSheet.new()
 	sheet.position = Vector2(968, 424)
 	sheet.size = Vector2(296, 188)

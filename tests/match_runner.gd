@@ -26,4 +26,6 @@ static func play(m: MatchState, sides: Array) -> bool:
 
 static func act(m: MatchState, side: RefCounted) -> bool:
 	var a: Dictionary = side.choose_action(m)
+	if a.has("prey"):
+		return m.attack(m.turn, a.prey)
 	return m.pass_round(m.turn) if a.has("pass") else m.play(m.turn, a.index, a.row, a.choice)

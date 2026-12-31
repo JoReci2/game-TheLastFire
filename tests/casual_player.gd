@@ -25,6 +25,8 @@ func choose_purchase(state: MatchState) -> Array[int]:
 
 
 func choose_action(state: MatchState) -> Dictionary:
+	if state.attacker != 0:
+		return {"prey": _choose_prey(state)}
 	var foe := state.players[1 - me]
 	var hand := state.players[me].hand
 	var lead := state.score(me, me) - state.score(1 - me, me)
@@ -36,3 +38,12 @@ func choose_action(state: MatchState) -> Dictionary:
 		return {"pass": true}
 	var choices := state.options(me, best)
 	return {"index": best, "row": MatchState.FRONT, "choice": null if choices.is_empty() else choices.back()}
+
+
+## Il attaque la plus forte carte qu'il peut éliminer, sinon la plus forte.
+func _choose_prey(state: MatchState) -> int:
+	var mine: int = state._found_power(state.attacker)
+	var list := state.preys(me)
+	list.sort_custom(func(a: int, b: int) -> bool: return state._found_power(a) > state._found_power(b))
+	var easy := list.filter(func(uid: int) -> bool: return state._found_power(uid) <= mine)
+	return list[0] if easy.is_empty() else easy[0]
