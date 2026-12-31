@@ -227,6 +227,11 @@ func test_progress() -> void:
 	again.set_gear("title", "porte_flamme")
 	again.set_gear("frame", "brasier")
 	check(Progress.new(path).gear, {"title": "porte_flamme", "frame": "", "back": ""}, "seule une récompense obtenue se porte")
+	again.set_look("loki_givre")
+	check(again.look, "loki", "une tenue pas encore obtenue rend son héros")
+	again.xp = 700
+	again.set_look("loki_givre")
+	check(Progress.new(path).look, "loki_givre", "tenue conservée")
 	FileAccess.open(path, FileAccess.WRITE).store_string('{"xp": 50, "gear": {"title": "porte_flamme", "frame": 3}}')
 	check(Progress.new(path).gear, {"title": "", "frame": "", "back": ""}, "récompense non méritée ou abîmée ignorée")
 	FileAccess.open(path, FileAccess.WRITE).store_string('{"version": 2, "level": 1, "unlocked": ["archer"], "active": ["archer"], "pending": 1, "played": 4, "won": 3}')
@@ -248,7 +253,14 @@ func test_progress() -> void:
 func test_rewards() -> void:
 	check(Rewards.LIST.map(func(r: Dictionary) -> int: return r.level), range(2, 21), "une récompense à chaque niveau de 2 à 20")
 	check(Rewards.between(1, 3).size(), 2, "récompenses de deux niveaux")
-	check([Rewards.next(1).id, Rewards.next(20)], ["porte_flamme", {}], "prochaine récompense")
+	check([Rewards.next(1)[0].id, Rewards.next(20).size()], ["porte_flamme", 0], "prochaine récompense")
+	check(Rewards.describe(Rewards.next(4)), "Titre « Stratège » et 2 tenues", "palier avec deux tenues")
+	for level: int in [5, 10, 15, 20]:
+		var sides := Rewards.OUTFITS.filter(func(r: Dictionary) -> bool: return r.level == level).map(func(r: Dictionary) -> String: return CardDB.deck_of(r.hero))
+		sides.sort()
+		check(sides, [CardDB.ALLIANCE, CardDB.SHADOW], "une tenue par camp au niveau %d" % level)
+	for outfit in Rewards.OUTFITS:
+		check(ResourceLoader.exists("res://assets/personnages/%s.webp" % outfit.id), true, "dessin de " + outfit.name)
 	check(Rewards.random_gear(1).keys(), Rewards.KINDS.keys(), "l'ordinateur porte les mêmes récompenses")
 
 

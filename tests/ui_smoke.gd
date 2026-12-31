@@ -128,8 +128,20 @@ func run() -> void:
 		printerr("Récompenses non conservées : ", main.progress.gear)
 		quit(1)
 		return
+	await press("Tenues")
+	if find(RewardButton, func(b: RewardButton) -> bool: return not b.disabled).size() != 2:
+		printerr("Au niveau 8, seules les deux tenues du niveau 5 sont possibles")
+		quit(1)
+		return
+	for expected: String in ["loki_givre", "loki", "loki_givre"]:  # un second clic retire la tenue
+		await click(find(RewardButton, func(b: RewardButton) -> bool: return b.id == "loki_givre")[0])
+		if Progress.new("user://test_ui.json").look != expected:
+			printerr("Tenue incorrecte : ", main.progress.look)
+			quit(1)
+			return
+	await shot("1_tenues")
 	await press("Retour")
-	await shot("1_jouer_meduse")
+	await shot("1_jouer_tenue")
 	await press("Retour")
 	await press("Règles")
 	await shot("2_regles")
@@ -180,7 +192,7 @@ func run() -> void:
 			printerr("Les deux joueurs ont le même deck")
 			quit(1)
 			return
-		if main.looks[0] != "meduse" or main.looks[1] == "meduse" or CardDB.deck_of(main.looks[1]) != main.game.players[1].deck_id:
+		if main.looks[0] != "loki_givre" or Rewards.hero_of(main.looks[1]) == "loki" or CardDB.deck_of(Rewards.hero_of(main.looks[1])) != main.game.players[1].deck_id:
 			printerr("Apparences incorrectes : ", main.looks)
 			quit(1)
 			return
