@@ -20,6 +20,9 @@ const LOSS_INCOME: Array[int] = [8, 10]
 const KILL_REWARD := 1
 const RIPOSTE := 0.5           ## part de la Force de la cible que perd l'attaquant
 const MAX_KILL_REWARD := 3
+const TREASURE := 3            ## braises rapportées par Long John Silver
+const SCARED_CARDS := 2        ## cartes effrayées par le Cavalier sans tête
+const MARQUIS := 6             ## Force donnée par le Chat botté
 
 const BUY_SECONDS := 25.0
 const COMBAT_SECONDS := 40.0
@@ -28,8 +31,9 @@ const BAN_SECONDS := 20.0
 
 var players: Array[PlayerState] = []
 ## boards[joueur] = cartes en jeu : {"uid": int, "id": String, "row": int} et, selon les effets : kept (gardée),
-## bonus (reçu ou perdu à cause des autres), own (dû à son propre bonus), as (effet copié), frozen (Force figée), hidden,
-## muted (aucun effet), no_buff, safe, targeted, seen, guard (uid du protecteur).
+## bonus (reçu ou perdu à cause des autres), own (dû à son propre bonus), frozen (Force figée), hidden, muted (aucun effet),
+## no_buff, tiny (Alice rapetissée), bites (morsures de Dracula), scared (n'ose pas attaquer), saved (Chaperon déjà
+## revenue), seen, guard (uid du protecteur).
 var boards: Array = [[], []]
 var phase := Phase.BAN
 var round_number := 1
@@ -113,7 +117,7 @@ func _start_buy() -> void:
 		p.spent = 0
 		p.kills = 0
 		p.silenced = false
-		p.cursed = false
+		p.scared = 0
 		p.offer = _draw_offer(p)
 
 
@@ -195,21 +199,16 @@ func options(player: int, hand_index: int) -> Array:
 	var card: Dictionary = players[player].hand[hand_index]
 	if players[player].silenced and card.id != "golem":
 		return []
-	return _options(player, card.id, {})
-
-
-## me : la carte jouée, si elle est déjà en jeu.
-func _options(player: int, effect: String, me: Dictionary) -> Array:
 	var foe := 1 - player
 	var list := []
-	match CardDB.get_card(effect).choice:
+	match CardDB.get_card(card.id).choice:
 		"enemy":
 			for unit: Dictionary in boards[foe]:
-				if _can_target(player, foe, unit) and _worth_aiming(effect, foe, unit):
+				if _can_target(player, foe, unit) and _worth_aiming(card.id, foe, unit):
 					list.append(unit.uid)
 		"ally":
 			for unit: Dictionary in boards[player]:
-				if not is_same(unit, me) and _can_target(player, player, unit):
+				if _can_target(player, player, unit):
 					list.append(unit.uid)
 		"discard":
 			list = range(players[player].discard.size())
@@ -223,9 +222,13 @@ func _worth_aiming(effect: String, side: int, unit: Dictionary) -> bool:
 	match effect:
 		"reine":
 			return power_of(side, unit) <= 3
-		"chapelier":
-			return power_of(side, unit) > 3
-		"carmilla", "milady":
+		"chapelier", "carmilla":
+			return power_of(side, unit) > 1
+		"dracula":
+			return power_of(side, unit) > 0
+		"morgane":
+			return power_of(side, unit) > 0 and boards[side].size() > 1
+		"milady":
 			return CardDB.get_card(_buff(unit)).kind == "buff" if _buff(unit) != "" else false
 	return true
 
@@ -247,12 +250,16 @@ func play(player: int, hand_index: int, row: int, choice: Variant = null) -> boo
 	for ally: Dictionary in boards[player]:
 		if _buff(ally) == "pinocchio" and not ally.has("frozen"):
 			ally.own = ally.get("own", 0) + 1
+	for enemy: Dictionary in boards[1 - player]:
+		if enemy.has("bites") and _can_target(player, 1 - player, enemy):
+			_change(1 - player, enemy, -enemy.bites)
 	boards[player].append(unit)
 	_receive(player, unit)
 	if not unit.has("muted"):
 		_arrive(player, unit, choice)
 	plays += 1
-	if row == FRONT and _index(player, unit) >= 0 and power_of(player, unit) > 0 and not preys(player).is_empty():
+	var charges := (row == FRONT or _buff(unit) == "nemo") and not unit.has("scared")
+	if charges and power_of(player, unit) > 0 and not preys(player).is_empty():
 		attacker = unit.uid
 	else:
 		_after(player)
@@ -314,43 +321,52 @@ func _uid() -> int:
 	return _next_uid - 1
 
 
-## Ce que l'adversaire a préparé pour la prochaine carte : le Fantôme puis Moriarty.
+## Ce que l'adversaire a préparé pour les cartes qui arrivent : le Fantôme, le Cavalier sans tête et Moriarty.
 func _receive(player: int, unit: Dictionary) -> void:
 	var p := players[player]
 	if p.silenced:
 		p.silenced = false
 		if unit.id != "golem":
 			unit.muted = true
-	if p.cursed:
-		p.cursed = false
-		if unit.id != "golem" and (unit.id != "invisible" or unit.has("muted")):
-			_change(player, unit, -3)
+	if p.scared > 0:
+		p.scared -= 1
+		if unit.id != "golem":
+			unit.scared = true
+	if unit.id == "golem" or (unit.id == "invisible" and not unit.has("muted")):
+		return
+	for enemy: Dictionary in boards[1 - player]:
+		if _buff(enemy) == "moriarty":
+			_change(player, unit, -1)
 
 
 ## Effet d'une carte à son arrivée. Les effets permanents sont dans power_of().
 func _arrive(player: int, unit: Dictionary, choice: Variant) -> void:
 	var p := players[player]
 	var foe := 1 - player
-	match effect_of(unit):
+	match unit.id as String:
 		"dracula":
-			_hurt(player, choice, -3)
+			var hit := _aim(player, choice)
+			if not hit.is_empty():
+				_change(foe, hit.unit, -2)
+				hit.unit.bites = hit.unit.get("bites", 0) + 1
 		"morgane":
-			_hurt(player, choice, -2)
+			_nudge(player, choice, -mini(5, boards[foe].size() - 1))
 		"cavalier":
-			_hurt(player, _strongest(player, foe), -3)
+			players[foe].scared = SCARED_CARDS
 		"cthulhu":
 			for enemy: Dictionary in boards[foe]:
 				if _can_target(player, foe, enemy):
 					_change(foe, enemy, -1)
 		"sorciere":
-			var targets: Array = boards[foe].filter(func(u: Dictionary) -> bool: return u.row == unit.row and _can_target(player, foe, u))
-			targets.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return power_of(foe, a) > power_of(foe, b))
-			for enemy: Dictionary in targets.slice(0, 3):
-				_change(foe, enemy, -1)
+			for monkey in 3:
+				var targets: Array = boards[foe].filter(func(u: Dictionary) -> bool: return _can_target(player, foe, u) and power_of(foe, u) > 0)
+				if not targets.is_empty():
+					_change(foe, targets[rng.randi_range(0, targets.size() - 1)], -1)
 		"chapelier":
 			var hit := _aim(player, choice)
 			if not hit.is_empty():
-				_change(foe, hit.unit, mini(0, 3 - power_of(foe, hit.unit)))
+				var power := power_of(foe, hit.unit)
+				_change(foe, hit.unit, rng.randi_range(1, clampi(power - 1, 1, 5)) - power)
 		"reine":
 			var hit := _aim(player, choice)
 			if not hit.is_empty() and power_of(foe, hit.unit) <= 3:
@@ -366,8 +382,6 @@ func _arrive(player: int, unit: Dictionary, choice: Variant) -> void:
 				hit.unit.frozen = power_of(foe, hit.unit)
 		"fantome":
 			players[foe].silenced = true
-		"moriarty":
-			players[foe].cursed = true
 		"holmes":
 			_reveal(players[foe], 2)
 		"lupin":
@@ -377,9 +391,8 @@ func _arrive(player: int, unit: Dictionary, choice: Variant) -> void:
 				_to_discard(lost.id)
 		"carmilla":
 			var hit := _aim(player, choice)
-			if not hit.is_empty() and effect_of(hit.unit) != "carmilla":
-				unit["as"] = effect_of(hit.unit)
-				_arrive(player, unit, _auto_choice(player, unit))
+			if not hit.is_empty():
+				_change(foe, hit.unit, -floori(power_of(foe, hit.unit) / 2.0))
 		"loki":
 			var best := _strongest(player, foe)
 			if best >= 0:
@@ -390,40 +403,31 @@ func _arrive(player: int, unit: Dictionary, choice: Variant) -> void:
 			var hit := _aim(player, choice)
 			if not hit.is_empty():
 				hit.unit.guard = unit.uid
-		"nemo":
-			unit.safe = true
 		"monte_cristo":
 			if not last_result.is_empty() and last_result.winner != player:
 				unit.own = 4
-		"silver":
-			_draw(player)
 		"cyrano":
-			_help(player, choice, 4)
+			_nudge(player, choice, power_of(player, unit))
 		"chat_botte":
-			_help(player, choice, 3)
+			var peasants := _poorest(player, unit)
+			if not peasants.is_empty():
+				_change(player, peasants[0], maxi(0, MARQUIS - power_of(player, peasants[0])))
 		"quichotte":
 			for enemy: Dictionary in boards[foe]:
 				if not enemy.has("hidden") and power_of(foe, enemy) >= 8:
 					unit.own = 5
 		"alice":
 			if choice == 1:
-				_draw(player)
+				unit.tiny = true
 			else:
 				unit.own = 3
-		"baba_yaga":
-			if rng.randf() < 0.5:
-				unit.own = 4
-			else:
-				_draw(player)
 		"merlin":
 			var pupils := p.hand.duplicate()
 			pupils.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return _keep_value(a) > _keep_value(b))
 			for card: Dictionary in pupils.slice(0, 2):
 				card.bonus = card.get("bonus", 0) + 2
 		"robin":
-			var poor: Array = boards[player].filter(func(u: Dictionary) -> bool: return not is_same(u, unit) and _can_target(player, player, u))
-			poor.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return power_of(player, a) < power_of(player, b))
-			for ally: Dictionary in poor.slice(0, 2):
+			for ally in _poorest(player, unit).slice(0, 2):
 				_change(player, ally, 2)
 		"wukong":
 			boards[player].append({"uid": _uid(), "id": CardDB.CLONE, "row": unit.row})
@@ -432,39 +436,25 @@ func _arrive(player: int, unit: Dictionary, choice: Variant) -> void:
 				_take(p, p.discard[choice])
 
 
-func _hurt(player: int, target: Variant, amount: int) -> void:
+## Change la Force de la carte désignée, si elle est encore à portée.
+func _nudge(player: int, target: Variant, amount: int) -> void:
 	var hit := _aim(player, target)
 	if not hit.is_empty():
 		_change(hit.side, hit.unit, amount)
 
 
-func _help(player: int, target: Variant, amount: int) -> void:
-	_hurt(player, target, amount)
-
-
-## Quand Carmilla copie un effet, ses choix se font seuls.
-func _auto_choice(player: int, unit: Dictionary) -> Variant:
-	var effect := effect_of(unit)
-	var list := _options(player, effect, unit)
-	if list.is_empty():
-		return null
-	match CardDB.get_card(effect).choice:
-		"ally":
-			list.sort_custom(func(a: int, b: int) -> bool: return _found_power(a) > _found_power(b))
-		"discard":
-			return list[-1]
-	return list[0]
+## Les autres cartes du camp, de la plus faible à la plus forte.
+func _poorest(player: int, me: Dictionary) -> Array:
+	var list: Array = boards[player].filter(func(u: Dictionary) -> bool: return not is_same(u, me) and _can_target(player, player, u))
+	list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return power_of(player, a) < power_of(player, b))
+	return list
 
 
 # --- Outils des effets ---------------------------------------------------------------
 
-func effect_of(unit: Dictionary) -> String:
-	return unit.get("as", unit.id)
-
-
 ## L'effet dont le bonus est actif, ou "".
 func _buff(unit: Dictionary) -> String:
-	return "" if unit.has("muted") or unit.has("no_buff") else effect_of(unit)
+	return "" if unit.has("muted") or unit.has("no_buff") else unit.id
 
 
 ## {"side": int, "unit": Dictionary}, ou {} si la carte n'est plus en jeu.
@@ -488,11 +478,11 @@ func _found_power(uid: int) -> int:
 	return power_of(found.side, found.unit)
 
 
-## Une carte figée ou cachée n'est atteinte par rien ; le Golem, Nemo et les protégés de Quasimodo ignorent l'adversaire.
+## Une carte figée ou cachée n'est atteinte par rien ; le Golem, Alice rapetissée et les protégés de Quasimodo ignorent l'adversaire.
 func _can_target(by: int, side: int, unit: Dictionary) -> bool:
 	if unit.has("frozen") or unit.has("hidden"):
 		return false
-	return side == by or not (unit.has("safe") or _buff(unit) == "golem" or is_guarded(unit))
+	return side == by or not (unit.has("tiny") or _buff(unit) == "golem" or is_guarded(unit))
 
 
 func is_guarded(unit: Dictionary) -> bool:
@@ -502,16 +492,13 @@ func is_guarded(unit: Dictionary) -> bool:
 	return not guardian.is_empty() and _buff(guardian.unit) == "quasimodo"
 
 
-## Vise une carte ; le Chaperon rouge réagit la première fois.
+## La carte visée, si on peut l'atteindre.
 func _aim(by: int, uid: Variant) -> Dictionary:
 	if uid == null or uid < 0:
 		return {}
 	var hit := _find(uid)
 	if hit.is_empty() or not _can_target(by, hit.side, hit.unit):
 		return {}
-	if _buff(hit.unit) == "chaperon" and not hit.unit.has("targeted"):
-		hit.unit.own = hit.unit.get("own", 0) + 5
-	hit.unit.targeted = true
 	return hit
 
 
@@ -526,6 +513,11 @@ func _change(side: int, unit: Dictionary, amount: int) -> void:
 func _eliminate(side: int, unit: Dictionary, by: int) -> void:
 	var at := _index(side, unit)
 	if at < 0:
+		return
+	if _buff(unit) == "chaperon" and not unit.has("saved"):
+		unit.saved = true
+		unit.bonus = 0
+		unit.own = 2
 		return
 	boards[side].remove_at(at)
 	_to_discard(unit.id)
@@ -556,19 +548,6 @@ func _strongest(by: int, side: int) -> int:
 	return best
 
 
-## Pioche un héros du deck qui n'est ni en main ni en jeu.
-func _draw(player: int) -> void:
-	var p := players[player]
-	var pool := p.deck.duplicate()
-	for card in p.hand + players[1 - player].hand:
-		pool.erase(card.id)
-	for side in 2:
-		for unit: Dictionary in boards[side]:
-			pool.erase(unit.id)
-	if not pool.is_empty():
-		_take(p, pool[rng.randi_range(0, pool.size() - 1)])
-
-
 func _reveal(p: PlayerState, count: int) -> void:
 	var unseen := p.hand.filter(func(c: Dictionary) -> bool: return not c.has("seen"))
 	for i in mini(count, unseen.size()):
@@ -593,8 +572,6 @@ func _mark_passed(player: int) -> void:
 
 
 func _after(player: int) -> void:
-	for unit: Dictionary in boards[1 - player]:
-		unit.erase("safe")
 	_advance(player)
 
 
@@ -621,24 +598,24 @@ func power_of(side: int, unit: Dictionary) -> int:
 		"creature":
 			power += mini(4, players[side].discard.size())
 		"van_helsing":
-			power += 4 if _has_horror(foe) else 0
+			power += 4 if _sees_monster(foe) else 0
 		"dartagnan":
-			power += mini(6, 2 * _adventurers(side, unit))
+			power += mini(6, 2 * _comrades(side, unit))
 		"hercule":
-			power += mini(3, boards[foe].size())
+			power += mini(6, 2 * players[side].kills)
 	for ally: Dictionary in boards[side]:
 		if not is_same(ally, unit) and _buff(ally) == "arthur":
 			power += 1
 	return maxi(0, power)
 
 
-func _has_horror(side: int) -> bool:
-	return boards[side].any(func(u: Dictionary) -> bool: return not u.has("hidden") and CardDB.get_card(u.id).family == "horreur")
+func _sees_monster(side: int) -> bool:
+	return boards[side].any(func(u: Dictionary) -> bool: return u.id in CardDB.MONSTERS)
 
 
-func _adventurers(side: int, except: Dictionary) -> int:
-	return boards[side].filter(func(u: Dictionary) -> bool:
-		return not is_same(u, except) and CardDB.get_card(u.id).family == "aventure").size()
+## Les autres cartes de sa ligne.
+func _comrades(side: int, me: Dictionary) -> int:
+	return boards[side].filter(func(u: Dictionary) -> bool: return not is_same(u, me) and u.row == me.row).size()
 
 
 func unit_power(player: int, index: int) -> int:
@@ -695,20 +672,24 @@ func _finish_round() -> void:
 			base = LOSS_INCOME[mini(p.loss_streak, LOSS_INCOME.size() - 1)]
 			p.loss_streak += 1
 		var kill_income := mini(p.kills * KILL_REWARD, MAX_KILL_REWARD)
-		p.embers = mini(MAX_EMBERS, p.embers + base + kill_income)
-		last_result.income[i] = {"base": base, "kills": kill_income}
+		var treasure := TREASURE if boards[i].any(func(u: Dictionary) -> bool: return _buff(u) == "silver") else 0
+		p.embers = mini(MAX_EMBERS, p.embers + base + kill_income + treasure)
+		last_result.income[i] = {"base": base, "kills": kill_income, "treasure": treasure}
 	for i in 2:
 		_keep_cards(i)
 	starter = winner
 	phase = Phase.OVER if players[winner].wins >= WINS_NEEDED else Phase.RESULT
 
 
-## Les meilleures cartes non jouées restent en main. Le reste part à la défausse.
+## Baba Yaga revient en main, avec les meilleures cartes non jouées. Le reste part à la défausse.
 func _keep_cards(player: int) -> void:
 	var p := players[player]
-	for unit: Dictionary in boards[player]:
-		_to_discard(unit.id)
 	var kept: Array[Dictionary] = []
+	for unit: Dictionary in boards[player]:
+		if _buff(unit) == "baba_yaga":
+			kept.append({"id": unit.id, "kept": true})
+		else:
+			_to_discard(unit.id)
 	var left := p.hand.filter(func(c: Dictionary) -> bool: return CardDB.is_hero(c.id))
 	left.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return _keep_value(a) > _keep_value(b))
 	for card: Dictionary in left:

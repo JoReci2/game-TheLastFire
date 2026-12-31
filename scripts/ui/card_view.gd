@@ -7,7 +7,7 @@ signal clicked
 
 const FULL := Vector2(148, 204)
 const SMALL := Vector2(118, 76)
-const LABEL := 21.0      ## hauteur de l'étiquette « Bonus » ou « Malus adverse »
+const LABEL := 21.0      ## hauteur de l'étiquette qui nomme le pouvoir
 const UP := Color("2fc46a")
 const DOWN := Color("5a3fd0")
 const LABELS := {"buff": "Bonus", "debuff": "Malus adverse"}  ## pour son camp, ou contre l'adversaire
@@ -76,9 +76,7 @@ static func create_wide(card: Variant, area: Vector2) -> CardView:
 static func describe(card_id: String, name := "") -> String:
 	var card := CardDB.get_card(card_id)
 	var text: String = name if name != "" else card.name
-	if card.family != "":
-		text += " (%s)" % CardDB.FAMILIES[card.family]
-	return text + ("\n%s : %s" % [LABELS[card.kind], card.text] if card.kind != "" else "")
+	return text + ("\n%s (%s) : %s" % [card.skill, LABELS[card.kind].to_lower(), card.text] if card.kind != "" else "")
 
 
 func _ready() -> void:
@@ -208,13 +206,13 @@ func _draw_wide() -> void:
 		draw_set_transform(Vector2.ZERO)
 
 
-## L'effet, à la plus grande taille qui tient dans la zone : {"size", "height", "lines", "kind"}.
+## L'effet, à la plus grande taille qui tient dans la zone : {"size", "height", "lines", "kind", "skill", "width"}.
 static func fit_effect(card: Dictionary, width: float, height: float, largest: int, smallest: int) -> Dictionary:
 	var fitted := {}
 	for font_size in range(largest, smallest - 1, -1):
 		var lines := _wrap(card.text, font_size, width)
 		fitted = {"size": font_size, "height": (LABEL + lines.size() * _leading(font_size) + 4) if card.kind != "" else 0.0,
-			"lines": lines, "kind": card.kind}
+			"lines": lines, "kind": card.kind, "skill": card.skill, "width": width}
 		if fitted.height <= height:
 			break
 	return fitted
@@ -224,20 +222,21 @@ static func _leading(font_size: int) -> float:
 	return roundf(font_size * 1.18)
 
 
-## Étiquette verte pour un bonus, rose pour un malus infligé à l'adversaire, puis le texte.
+## Le nom du pouvoir, sur une étiquette verte pour un bonus ou rose pour un malus infligé à l'adversaire, puis le texte.
 static func draw_effect(on: CanvasItem, effect: Dictionary, at: Vector2, dark: bool) -> void:
 	if effect.kind == "":
 		return
 	var buff: bool = effect.kind == "buff"
 	var color := (Color("9dffbe") if dark else Color("0b6b39")) if buff else (Color("ffb3c8") if dark else Color("a80f43"))
-	var label: String = LABELS[effect.kind]
-	var width := Style.BODY.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 24
+	var label: String = effect.skill
+	var font_size := Style.fit(Style.BODY, label, 13, effect.width - 23)
+	var width := Style.BODY.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x + 23
 	on.draw_style_box(Style.box(color, false, 4), Rect2(at.x, at.y + 2, width, 17))
 	var way := 1.0 if buff else -1.0
 	var ink := Style.NIGHT if dark else Style.PAPER
 	var c := Vector2(at.x + 9, at.y + 10.5)
 	on.draw_colored_polygon([c + Vector2(-4.5, 3.5 * way), c + Vector2(4.5, 3.5 * way), c + Vector2(0, -4.5 * way)], ink)
-	on.draw_string(Style.BODY, Vector2(at.x + 17, at.y + 15), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ink)
+	on.draw_string(Style.BODY, Vector2(at.x + 17, at.y + 15), label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, ink)
 	var step := _leading(effect.size)
 	var y := at.y + LABEL
 	for line: String in effect.lines:

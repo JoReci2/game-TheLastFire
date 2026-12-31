@@ -20,13 +20,13 @@ var passed := false
 var spent := 0                 ## braises dépensées cette manche
 var kills := 0
 var silenced := false          ## Fantôme : la prochaine carte jouée n'aura pas d'effet
-var cursed := false            ## Moriarty : la prochaine carte jouée perd 3
+var scared := 0                ## Cavalier sans tête : nombre de cartes à venir qui n'osent pas attaquer
 
 
 func copy() -> PlayerState:
 	var p := PlayerState.new()
 	for key: String in ["embers", "wins", "loss_streak", "deck_id", "has_banned", "has_bought", "passed", "spent", "kills",
-			"silenced", "cursed"]:
+			"silenced", "scared"]:
 		p.set(key, get(key))
 	p.deck = deck.duplicate()
 	p.hand = hand.duplicate(true)

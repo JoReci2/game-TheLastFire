@@ -74,7 +74,7 @@ func answer_choice() -> void:
 	var kind: String = main._choice_kind()
 	await shot("4_choix_" + kind)
 	match kind:
-		"mode": await press("+3 Force")
+		"mode": await press("Grandir : +3")
 		"discard": await click(find(CardView, func(c: CardView) -> bool: return c.targetable)[0])
 		_: await click(find(CardView, func(c: CardView) -> bool: return c.targetable)[0])
 
