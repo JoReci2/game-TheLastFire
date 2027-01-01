@@ -6,7 +6,6 @@ const FOE := 1
 const FOE_DELAY := 1.1
 const START_BANNER := 1.5   ## annonce de qui commence la manche
 const FLIGHT := 0.43       ## une carte vole de la main à sa ligne
-const CLOSE_UP := 1.1      ## plan rapproché de l'échec et mat
 const LUNGE := 0.24        ## la carte qui attaque bondit sur sa cible
 const AIM_DELAY := 0.6     ## l'adversaire réfléchit avant de choisir sa cible
 const FLING := 0.38        ## l'unité détruite quitte la ligne
@@ -14,7 +13,7 @@ const LONGEST := 600.0      ## un match avec chrono ne dépasse jamais 10 minute
 const HAND_STEP := 156.0
 const ROW_TOP := {FOE: [142.0, 54.0], ME: [298.0, 384.0]}  ## hauteur des lignes Avant et Arrière
 
-const RULES := """Gagnez 3 manches avant votre adversaire. Une manche se gagne au plus haut total de Force, ou par échec et mat.
+const RULES := """Gagnez 3 manches avant votre adversaire. Une manche se gagne au plus haut total de Force.
 
 ARMÉES. L'Alliance et l'Ombre ont les mêmes pièces : 1 Roi, 1 Dame, 2 Tours, 2 Fous, 2 Cavaliers et 8 Pions. Avant le match, chacun retire à l'autre un type de pièce, sauf les Pions.
 
@@ -24,9 +23,7 @@ COMBAT. Chacun son tour, posez une pièce ou passez. Après avoir passé, vous n
 
 ATTAQUE. Une pièce posée à l'avant peut attaquer : la cible perd la Force de l'attaquant, qui perd la moitié de celle de la cible. À 0, une pièce est éliminée. À l'arrière, une pièce n'attaque pas et reste à l'abri tant que son camp a une pièce à l'avant.
 
-POUVOIRS. La Tour à l'avant prend toutes les attaques, même celles du Cavalier, qui saute sinon l'avant ennemi. Le Fou attaque depuis l'arrière, sans riposte. La Dame attaque deux fois. Un Pion qui élimine une pièce est promu : Force 6.
-
-ÉCHEC ET MAT. Le Roi donne +2 à toutes vos autres pièces, mais s'il est éliminé, vous perdez la manche aussitôt.
+POUVOIRS. Le Roi donne +2 à toutes vos autres pièces tant qu'il est en jeu. La Tour à l'avant prend toutes les attaques, même celles du Cavalier, qui saute sinon l'avant ennemi. Le Fou attaque depuis l'arrière, sans riposte. La Dame attaque deux fois. Un Pion qui élimine une pièce est promu : Force 6.
 
 CAPTURES. Une pièce éliminée manque à la manche suivante, puis revient. Les Pions reviennent toujours. Jusqu'à 3 pièces achetées et non jouées restent en main.
 
@@ -429,12 +426,8 @@ func _do_attack(side: int, prey: int) -> void:
 		_close_round()
 		_call_player(side)
 		return
-	var ending := ""
-	if game.mated >= 0:
-		ending = ". Échec et mat !"
-	elif game._find(prey).is_empty():
-		ending = " et l'élimine."
-	journal.append("%s attaque %s%s" % [CardDB.get_card(mine.unit.id).name, CardDB.get_card(target.unit.id).name, ending if ending != "" else "."])
+	var ending := " et l'élimine." if game._find(prey).is_empty() else "."
+	journal.append("%s attaque %s%s" % [CardDB.get_card(mine.unit.id).name, CardDB.get_card(target.unit.id).name, ending])
 	_animate_attack(side, mine.unit, target.unit, before)
 
 
@@ -531,13 +524,7 @@ func _animate_attack(side: int, mine: Dictionary, target: Dictionary, before: Ar
 		if gone.is_empty():
 			sound.play("pose", 0.08)
 		_strike(gone))
-	var at := LUNGE + (FLING if not gone.is_empty() else 0.2)
-	if game.mated >= 0:
-		_later(at, func() -> void:
-			sound.play("capacite")
-			fx.close_up(CardDB.KING, game.players[game.mated].deck_id, "Échec et mat", "処刑", CLOSE_UP))
-		at += CLOSE_UP
-	_later(at, _settle.bind(side, before))
+	_later(LUNGE + (FLING if not gone.is_empty() else 0.2), _settle.bind(side, before))
 
 
 func _settle(side: int, before: Array[Dictionary]) -> void:
@@ -1550,7 +1537,7 @@ func _row_hint(id: String, row: int) -> String:
 		if challenge == "premiere_ligne":
 			return ""
 		return "Attaque sans riposte" if id == CardDB.BISHOP else "Abri"
-	return {CardDB.QUEEN: "Deux attaques", CardDB.ROOK: "Attaque et rempart", CardDB.KING: "Attaque, Roi exposé"}.get(id, "Attaque")
+	return {CardDB.QUEEN: "Deux attaques", CardDB.ROOK: "Attaque et rempart", CardDB.KING: "Attaque, mais exposé"}.get(id, "Attaque")
 
 
 ## La fiche montre la carte survolée, puis revient à la carte choisie ou à la dernière jouée.
@@ -1647,9 +1634,7 @@ func _show_result() -> void:
 
 	var income: Dictionary = result.income[ME]
 	var lines := "Force : %d à %d. Manches : %d à %d." % [result.scores[ME], result.scores[FOE], game.players[ME].wins, game.players[FOE].wins]
-	if result.mate:
-		lines = "Échec et mat : %s est tombé. Manches : %d à %d." % ["le Roi adverse" if won else "votre Roi", game.players[ME].wins, game.players[FOE].wins]
-	elif result.tie:
+	if result.tie:
 		lines += "\nÉgalité : la manche va au moins dépensier, puis au premier à avoir passé."
 	if over:
 		lines += "\nLa dernière flamme est à vous." if won else "\nLa dernière flamme vous échappe."
@@ -1695,9 +1680,7 @@ func _show_story(result: Dictionary) -> void:
 	_panel(Rect2(792, 446, 448, 214))
 	_label("Ce qui a compté", Vector2(816, 452), 25, Style.INK)
 	var lines: Array[String] = []
-	if result.mate and not result.key.is_empty():
-		lines.append("Échec et mat, au coup suivant : %s." % CardDB.get_card(result.key.id).name)
-	elif not result.key.is_empty():
+	if not result.key.is_empty():
 		lines.append("%s : %s, %d points d'écart." % ["Votre coup décisif" if result.winner == ME else "Coup décisif adverse",
 			CardDB.get_card(result.key.id).name, result.key.gap])
 	lines.append("Vos pièces perdues : %s." % _tally(game.players[ME].fallen))

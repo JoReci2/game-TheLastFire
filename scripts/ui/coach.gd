@@ -15,7 +15,7 @@ static func combat_tip(my_turn: bool, piece: String, attacking: bool, foe_passed
 	if attacking:
 		return "Cliquez sur une pièce adverse : elle perd votre Force, et vous perdez la moitié de la sienne."
 	if piece == CardDB.KING:
-		return "Gardez le Roi à l'arrière : s'il tombe, la manche est perdue. Une Tour à l'avant le protège."
+		return "Gardez le Roi à l'arrière : vos autres pièces perdent leur +2 s'il est éliminé. Une Tour à l'avant le protège."
 	if piece == CardDB.BISHOP:
 		return "Posez le Fou à l'arrière : il attaque quand même, et sans riposte."
 	if piece != "":

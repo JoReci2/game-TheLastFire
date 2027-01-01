@@ -243,13 +243,3 @@ func fling(unit: CardView) -> void:
 	t.tween_callback(ghost.queue_free)
 	burst(at + ghost.size / 2, 40, [Color.WHITE, Style.SUN, Style.ROSE, Style.SKY], 600)
 	pop("Éliminée", at + ghost.size / 2 + Vector2(60, -14), 50)
-
-
-## Plan rapproché sur une pièce, pour l'échec et mat.
-func close_up(id: String, deck: String, title: String, japanese: String, seconds: float) -> void:
-	var cut := CloseUp.new()
-	cut.deck = deck
-	cut.size = size
-	cut.texture = Style.logo("piece_" + id)
-	_keep(cut)
-	cut.play(title, japanese, seconds)

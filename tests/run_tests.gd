@@ -203,15 +203,11 @@ func test_king() -> void:
 	check(forces(m)[0], [6, 4, 7], "+2 aux autres pièces")
 	m = charge("dame", [["roi", 0], ["fou", 0], ["fou", 0]])
 	m.attack(0, m.preys(0)[0])
-	check([m.phase, m.last_result.winner, m.last_result.mate, m.last_result.tie], [MatchState.Phase.RESULT, 0, true, false], "échec et mat, même avec moins de Force")
-	check([m.last_result.key.id, m.players[1].captured], ["dame", ["roi"] as Array[String]], "coup décisif et Roi capturé")
-	m = combat(["roi", "pion"], ["pion"])
-	put(m, 1, "roi")
-	put(m, 0, "pion").bonus = -1
-	m.play(0, 0, 0)
-	m.boards[0][-1].bonus = -4
-	m.attack(0, m.preys(0)[0])
-	check([m.last_result.mate, m.last_result.winner], [true, 1], "un Roi qui tombe sur la riposte perd aussi")
+	check([m.phase, m.strikes, forces(m)], [MatchState.Phase.COMBAT, 1, [[3], [4, 4]]], "la manche continue, sans le +2")
+	m.attack(0, 0)
+	m.pass_round(1)
+	m.pass_round(0)
+	check([m.last_result.winner, m.players[1].captured], [1, ["roi"] as Array[String]], "la Force décide, le Roi manque à la manche suivante")
 
 
 func test_captured() -> void:

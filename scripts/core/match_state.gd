@@ -37,7 +37,6 @@ var starter := 0
 var first_passer := -1
 var attacker := 0              ## uid de la pièce qui vient d'arriver et peut attaquer, sinon 0
 var strikes := 0               ## attaques qu'il lui reste
-var mated := -1                ## joueur dont le Roi est tombé dans la manche, ou -1
 var last_result := {}
 var swings: Array[Dictionary] = []  ## coups de la manche : {"side", "id", "uid", "gap" (écart de Force gagné, attaque comprise)}
 var _move := {}                ## coup en cours, avec l'écart d'avant dans "gap"
@@ -73,7 +72,6 @@ func copy_for(viewer: int, foe_hand: Array[Dictionary]) -> MatchState:
 	m.first_passer = first_passer
 	m.attacker = attacker
 	m.strikes = strikes
-	m.mated = mated
 	m._next_uid = _next_uid
 	m._tracking = false
 	return m
@@ -102,7 +100,6 @@ func _start_buy() -> void:
 	first_passer = -1
 	attacker = 0
 	strikes = 0
-	mated = -1
 	swings = []
 	if round_number == 1:
 		players[starter].embers += START_BONUS
@@ -240,7 +237,7 @@ func attack(player: int, prey: int) -> bool:
 	if prey != 0:
 		_fight(player, prey)
 		strikes -= 1
-		if strikes > 0 and mated < 0 and not _find(attacker).is_empty() and not boards[1 - player].is_empty():
+		if strikes > 0 and not _find(attacker).is_empty() and not boards[1 - player].is_empty():
 			return true
 	attacker = 0
 	strikes = 0
@@ -294,8 +291,6 @@ func _eliminate(side: int, unit: Dictionary) -> void:
 	players[side].fallen.append(unit.id)
 	players[1 - side].kills += 1
 	players[1 - side].hunted += 1
-	if unit.id == CardDB.KING and mated < 0:  # si deux Rois tombent ensemble, celui qui attaquait gagne
-		mated = side
 
 
 func _uid() -> int:
@@ -333,9 +328,6 @@ func _after(player: int) -> void:
 		_move.gap = score(_move.side) - score(1 - _move.side) - _move.gap
 		swings.append(_move)
 		_move = {}
-	if mated >= 0:
-		_finish_round()
-		return
 	for i in 2:
 		if players[i].hand.is_empty() and not players[i].passed:
 			_mark_passed(i)
@@ -383,8 +375,6 @@ func score(player: int) -> int:
 
 
 func _round_winner() -> int:
-	if mated >= 0:
-		return 1 - mated
 	if score(0) != score(1):
 		return 0 if score(0) > score(1) else 1
 	if players[0].spent != players[1].spent:
@@ -392,10 +382,8 @@ func _round_winner() -> int:
 	return first_passer
 
 
-## Le coup qui a mis mat, sinon celui du vainqueur qui a le plus changé l'écart de Force, ou {}.
+## Le coup du vainqueur qui a le plus changé l'écart de Force, ou {}.
 func _key_move(winner: int) -> Dictionary:
-	if mated >= 0:
-		return {} if swings.is_empty() else swings[-1]
 	var best := {}
 	for move in swings:
 		if move.side == winner and move.gap > (0 if best.is_empty() else best.gap):
@@ -414,8 +402,7 @@ func _finish_round() -> void:
 	last_result = {
 		"winner": winner,
 		"scores": [score(0), score(1)],
-		"tie": mated < 0 and score(0) == score(1),
-		"mate": mated >= 0,
+		"tie": score(0) == score(1),
 		"income": [{}, {}],
 		"key": _key_move(winner),
 	}

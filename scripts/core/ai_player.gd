@@ -168,8 +168,9 @@ func _quick_prey(state: MatchState, side: int) -> int:
 	return best
 
 
+## Ce qu'un coup fait gagner. Un Roi éliminé emporte aussi la Force qu'il donnait.
 static func _trade(mine: int, theirs: int, target: String) -> int:
-	return mini(mine, theirs) - mini(mine, theirs / 2) + (50 if target == CardDB.KING and mine >= theirs else 0)
+	return mini(mine, theirs) - mini(mine, theirs / 2) + (4 if target == CardDB.KING and mine >= theirs else 0)
 
 
 ## Un coup plausible et vite trouvé, pour les deux camps d'une partie imaginée : le meilleur de trois tirés au hasard.

@@ -15,7 +15,6 @@ func _initialize() -> void:
 	var wins := 0
 	var starts := 0
 	var rounds := 0
-	var mates := 0
 	var without := {}
 	for s in range(first_seed, first_seed + count):
 		var m := MatchState.new(s)
@@ -35,7 +34,6 @@ func _initialize() -> void:
 					m.next_round()
 			if m.phase in [MatchState.Phase.RESULT, MatchState.Phase.OVER]:
 				rounds += 1
-				mates += 1 if m.last_result.mate else 0
 		var winner: int = m.last_result.winner
 		wins += 1 if winner == 0 else 0
 		starts += 1 if winner == starter else 0
@@ -44,8 +42,8 @@ func _initialize() -> void:
 				var tally: Array = without.get_or_add(m.players[i].removed, [0, 0])
 				tally[0] += 1
 				tally[1] += 1 if winner == i else 0
-	print("%s contre %s : %.1f %% pour le premier. Celui qui commence gagne %.1f %%. %.1f manches par match, %.0f %% finies par un mat." % [
-		AiPlayer.LEVELS[level].name, AiPlayer.LEVELS[other].name, 100.0 * wins / count, 100.0 * starts / count, float(rounds) / count, 100.0 * mates / rounds])
+	print("%s contre %s : %.1f %% pour le premier. Celui qui commence gagne %.1f %%. %.1f manches par match." % [
+		AiPlayer.LEVELS[level].name, AiPlayer.LEVELS[other].name, 100.0 * wins / count, 100.0 * starts / count, float(rounds) / count])
 	for id: String in without:
 		print("  privé de %-9s : %.0f %% de victoires (%d matchs)" % [id, 100.0 * without[id][1] / without[id][0], without[id][0]])
 	quit()

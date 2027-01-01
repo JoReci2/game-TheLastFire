@@ -153,7 +153,7 @@ func run_extras() -> bool:
 	await key(KEY_DOWN)
 	if not expect(main.game.boards[0].is_empty(), "l'arrière est interdit par le défi"):
 		return false
-	# Au clavier : l'avant, puis les deux cibles de la Dame, qui finit par un échec et mat.
+	# Au clavier : l'avant, puis les deux cibles de la Dame, dont le Roi.
 	main.start_match(false)
 	main.game.ban(0, "")
 	main.game.ban(1, "")
@@ -181,14 +181,11 @@ func run_extras() -> bool:
 	await shot("9_deuxieme_attaque")
 	main.game._find(main.game.attacker).unit.erase("bonus")
 	await key(KEY_2)
-	if not expect(main.game.last_result.get("mate", false), "échec et mat"):
+	if not expect(main.game.phase == MatchState.Phase.COMBAT and "roi" in main.game.players[1].fallen, "le Roi tombe, la manche continue"):
 		return false
-	await wait(18)  # le plan rapproché
-	await shot("9_mat")
 	while main.busy():
 		await wait(1)
-	await wait(40)
-	await shot("9_mat_resultat")
+	await shot("9_roi_elimine")
 	# Le parcours : une victoire mène à l'adversaire suivant.
 	main.show_menu()
 	await press("Jouer")

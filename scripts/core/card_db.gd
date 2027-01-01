@@ -25,7 +25,7 @@ const DECKS := {
 ## Les effets sont dans MatchState : power_of (Roi, promotion), preys (Tour, Cavalier), play (Fou, Dame) et _fight (Fou, Pion).
 const CARDS := {
 	"roi": {"name": "Roi", "count": 1, "cost": 4, "power": 6,
-		"skill": "Commandement", "text": "+2 à vos autres pièces. S'il tombe, vous perdez la manche."},
+		"skill": "Commandement", "text": "+2 à vos autres pièces tant qu'il est en jeu."},
 	"dame": {"name": "Dame", "count": 1, "cost": 5, "power": 6,
 		"skill": "Double assaut", "text": "Attaque deux fois."},
 	"tour": {"name": "Tour", "count": 2, "cost": 3, "power": 5,
