@@ -57,8 +57,9 @@ static func logo(id: String) -> Texture2D:
 	return load("res://assets/logos/%s.svg" % id)
 
 
-static func scene(id: String) -> Texture2D:
-	return load("res://assets/scenes/%s.svg" % id)
+## La scène d'une pièce, aux couleurs d'un camp.
+static func scene(id: String, deck: String) -> Texture2D:
+	return load("res://assets/scenes/%s_%s.svg" % [id, deck])
 
 
 ## Une image qui remplit toute la zone, recadrée au centre si les proportions diffèrent.

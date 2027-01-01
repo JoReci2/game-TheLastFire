@@ -32,7 +32,7 @@ var challenges: Array[String] = []  ## défis réussis
 var by_deck := {"alliance": [0, 0], "ombre": [0, 0]}  ## matchs joués et gagnés avec chaque camp
 var journey := 0     ## adversaires battus dans le parcours en cours
 var journey_best := 0  ## adversaires déjà battus au moins une fois
-var heroes := {}     ## héros joués : nombre de fois
+var pieces := {}     ## pièces jouées : nombre de fois
 
 
 func _init(save_path := DEFAULT_PATH) -> void:
@@ -54,7 +54,7 @@ func record_match(victory: bool, mode: Mode, difficulty := 0, deck := "", used: 
 		by_deck[deck][0] += 1
 		by_deck[deck][1] += 1 if victory else 0
 	for id in used:
-		heroes[id] = heroes.get(id, 0) + 1
+		pieces[id] = pieces.get(id, 0) + 1
 	var gain := 0
 	if mode in XP_MODES:
 		gain = win_xp(difficulty) if victory else XP_LOSS
@@ -108,10 +108,10 @@ func set_fullscreen(value: bool) -> void:
 	save()
 
 
-## Les héros les plus joués, du plus au moins fréquent.
+## Les pièces les plus jouées, du plus au moins fréquent.
 func favourites(count: int) -> Array:
-	var ids := heroes.keys()
-	ids.sort_custom(func(a: String, b: String) -> bool: return heroes[a] > heroes[b])
+	var ids := pieces.keys()
+	ids.sort_custom(func(a: String, b: String) -> bool: return pieces[a] > pieces[b])
 	return ids.slice(0, count)
 
 
@@ -142,8 +142,8 @@ func save() -> void:
 	if file == null:
 		push_warning("Progression non sauvegardée : %s" % error_string(FileAccess.get_open_error()))
 		return
-	file.store_string(JSON.stringify({"version": 10, "level": level, "timed": timed, "look": look, "gear": gear, "played": played, "won": won, "xp": xp,
-		"music": music, "effects": effects, "muted": muted, "fullscreen": fullscreen, "manner": manner, "challenges": challenges, "by_deck": by_deck, "journey": journey, "journey_best": journey_best, "heroes": heroes}))
+	file.store_string(JSON.stringify({"version": 11, "level": level, "timed": timed, "look": look, "gear": gear, "played": played, "won": won, "xp": xp,
+		"music": music, "effects": effects, "muted": muted, "fullscreen": fullscreen, "manner": manner, "challenges": challenges, "by_deck": by_deck, "journey": journey, "journey_best": journey_best, "pieces": pieces}))
 
 
 ## Un fichier absent ou abîmé donne simplement les réglages de départ.
@@ -184,11 +184,11 @@ func _load() -> void:
 			var tally: Variant = sides.get(deck)
 			if tally is Array and tally.size() == 2 and tally[0] is float and tally[1] is float:
 				by_deck[deck] = [maxi(0, int(tally[0])), clampi(int(tally[1]), 0, maxi(0, int(tally[0])))]
-	var counts: Variant = data.get("heroes")
+	var counts: Variant = data.get("pieces")
 	if counts is Dictionary:
 		for id: Variant in counts:
-			if id is String and CardDB.CARDS.has(id) and CardDB.is_hero(id):
-				heroes[id] = maxi(0, _number(counts, id))
+			if id is String and CardDB.CARDS.has(id):
+				pieces[id] = maxi(0, _number(counts, id))
 
 
 func _number(data: Dictionary, key: String, default := 0) -> int:
@@ -201,7 +201,7 @@ func _look(id: Variant) -> String:
 	if not id is String:
 		return ""
 	for hero: String in [id, id.left(maxi(0, id.rfind("_")))]:
-		if CardDB.CARDS.has(hero) and CardDB.is_hero(hero):
+		if Heroes.camp_of(hero) != "":
 			return hero
 	return ""
 

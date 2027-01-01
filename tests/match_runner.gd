@@ -9,7 +9,7 @@ static func play(m: MatchState, sides: Array) -> bool:
 		match m.phase:
 			MatchState.Phase.BAN:
 				for i in 2:
-					ok = m.ban(i, sides[i].choose_bans(m)) and ok
+					ok = m.ban(i, sides[i].choose_ban(m)) and ok
 			MatchState.Phase.BUY:
 				for i in 2:
 					ok = m.buy(i, sides[i].choose_purchase(m)) and ok
@@ -28,4 +28,4 @@ static func act(m: MatchState, side: RefCounted) -> bool:
 	var a: Dictionary = side.choose_action(m)
 	if a.has("prey"):
 		return m.attack(m.turn, a.prey)
-	return m.pass_round(m.turn) if a.has("pass") else m.play(m.turn, a.index, a.row, a.choice)
+	return m.pass_round(m.turn) if a.has("pass") else m.play(m.turn, a.index, a.row)

@@ -332,7 +332,6 @@ SOUNDS = {
     "pose": (lambda: layers(.5, [(sweep(210, 70, .3) * env(int(.3 * RATE), .001, .07), 0, 1, 0), (noise(.12, 1200, 7000) * env(int(.12 * RATE), .001, .02), 0, .5, 0), (bell(hz("D6"), .4, .1), .01, .1, 0)]), .6),
     "bonus": (lambda: layers(.8, [(bell(hz(n), .6, .2), i * .06, .5, 0) for i, n in enumerate(["D5", "F#5", "A5", "D6"])]), .42),
     "malus": (lambda: layers(.7, [(saw(hz(n), .22, 1300) * env(int(.22 * RATE), .004, .09), i * .08, .5, 0) for i, n in enumerate(["Eb4", "C4", "A3"])]), .4),
-    "capacite": (lambda: layers(1.3, [(whoosh(.34, 300, 9000, .85), 0, .7, 0), (taiko(52), .24, 1, 0), (brass(hz("D4"), .8), .24, .16, -.4), (brass(hz("A4"), .8), .24, .14, .4), (brass(hz("D5"), .8), .24, .1, 0)], .35, 1.0), .8),
     "destruction": (lambda: layers(1.0, [(whoosh(.12, 1500, 11000, .6), 0, .6, -.3), (noise(.7, 90, 2600) * env(int(.7 * RATE), .001, .14), .08, .8, 0), (sweep(180, 38, .7) * env(int(.7 * RATE), .001, .18), .08, 1, 0)] + [(bell(rng.uniform(1800, 4200), .3, .07), .1 + .04 * i, .1, rng.uniform(-.8, .8)) for i in range(7)], .25, .7), .8),
     "passe": (lambda: layers(.7, [(whoosh(.35, 300, 2500, .3), 0, .5, 0), (tone(hz("A4"), .4, .12), .03, .5, 0), (tone(hz("D4"), .5, .16), .13, .6, 0)]), .42),
     "chrono": (lambda: layers(.12, [(tone(1100, .1, .015), 0, 1, 0), (tone(2200, .1, .008), 0, .5, 0)], .04, .1), .33),

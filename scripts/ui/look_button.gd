@@ -13,7 +13,7 @@ static func create(hero: String, is_chosen: bool) -> LookButton:
 	b.chosen = is_chosen
 	b.art = Style.logo(hero)
 	b.size = Vector2(78, 82)
-	b.tooltip_text = CardDB.get_card(hero).name
+	b.tooltip_text = Heroes.title(hero)
 	b.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	for state: String in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
 		b.add_theme_stylebox_override(state, StyleBoxEmpty.new())
@@ -22,7 +22,7 @@ static func create(hero: String, is_chosen: bool) -> LookButton:
 
 func _draw() -> void:
 	var area := Rect2(Vector2.ZERO, size)
-	Style.draw_logo(self, art, CardDB.deck_of(id) == CardDB.SHADOW, area)
+	Style.draw_logo(self, art, Heroes.camp_of(id) == CardDB.SHADOW, area)
 	if chosen:
 		draw_rect(area.grow(-1), Style.INK, false, 6)
 		draw_rect(area.grow(-1), Style.SUN, false, 3)
