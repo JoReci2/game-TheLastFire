@@ -21,10 +21,9 @@ Ouvrir `project.godot` avec [Godot 4.8](https://godotengine.org/download/macos/)
 Au premier lancement, le joueur crée son personnage en choisissant son logo parmi ceux des 40 héros. C'est lui que l'adversaire voit. Il se change ensuite dans Jouer, « Changer d'apparence ».
 
 Le menu propose d'abord un match guidé, contre un adversaire facile et sans chrono. En Entraînement, on choisit ensuite la difficulté et
-le style de l'adversaire (Équilibré, Agressif, Économe, Piégeur, ou au hasard). Six défis donnent chacun 100 XP la première fois.
+le style de l'adversaire (Équilibré, Agressif, Économe, Piégeur, ou au hasard).
 
-Le parcours aligne huit adversaires de plus en plus forts, chacun représenté par un héros. Une défaite laisse devant le même adversaire. La première victoire
-contre chacun rapporte 50 XP de plus, et 200 contre le dernier.
+L'écran Statistiques, dans Jouer, montre les matchs gagnés, en tout et avec chaque camp, et les pièces les plus jouées.
 
 Au clavier pendant un match : la liste des touches est dans Paramètres.
 
@@ -79,9 +78,9 @@ lancement, macOS la bloque. Il faut alors l'autoriser dans Réglages Système > 
 - `play()` pose la pièce, puis `attack()` désigne sa cible ou renonce (0). `RIPOSTE` règle la riposte.
 - L'ordinateur (`ai_player.gd`) imagine plusieurs fins de manche sur des copies du match et garde le coup qui gagne le plus souvent. `thought` règle
   le nombre de fins imaginées, `noise` et `mistakes` ses erreurs. Il ne regarde jamais la main du joueur.
-- `scripts/core/heroes.gd` : les 40 héros dont le logo sert d'apparence aux joueurs et aux adversaires du parcours. Ils ne sont plus des cartes.
-- `scripts/core/challenges.gd` : les défis. `scripts/core/journey.gd` : les adversaires du parcours. `scripts/ui/coach.gd` : les conseils du match guidé.
-- `scripts/core/progress.gd` : difficulté et style choisis, apparence, chrono, résultats, statistiques, défis, expérience et volumes, conservés d'un match à l'autre.
+- `scripts/core/heroes.gd` : les 40 héros dont le logo sert d'apparence aux joueurs. Ils ne sont plus des cartes.
+- `scripts/ui/coach.gd` : les conseils du match guidé.
+- `scripts/core/progress.gd` : difficulté et style choisis, apparence, chrono, résultats, statistiques, expérience et volumes, conservés d'un match à l'autre.
 - Ajouter une récompense : son niveau et son nom sont dans `scripts/core/rewards.gd`, son dessin dans `scripts/ui/reward_art.gd`.
 - `scripts/ui/` : écrans et animations. La charte (couleurs, polices, décors) est dans `style.gd`, les effets dans `fx.gd`.
   Les règles avancent tout de suite ; `main.gd` joue ensuite l'animation, puis redessine l'écran.

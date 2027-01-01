@@ -1,6 +1,6 @@
 class_name Heroes
 extends RefCounted
-## Les 40 héros de légende. Ils ne sont plus des cartes : leur logo représente un joueur ou un adversaire du parcours.
+## Les 40 héros de légende. Ils ne sont plus des cartes : leur logo représente un joueur.
 
 const CAMPS := {
 	"alliance": {

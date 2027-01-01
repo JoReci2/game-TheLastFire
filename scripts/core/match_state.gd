@@ -290,7 +290,6 @@ func _eliminate(side: int, unit: Dictionary) -> void:
 			break
 	players[side].fallen.append(unit.id)
 	players[1 - side].kills += 1
-	players[1 - side].hunted += 1
 
 
 func _uid() -> int:
