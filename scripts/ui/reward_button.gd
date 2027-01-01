@@ -63,7 +63,7 @@ func _draw() -> void:
 
 
 func _draw_color(ink: Color) -> void:
-	RewardArt.draw_badge(self, art, id, CardDB.deck_of(look), Vector2(size.x / 2, 84), 62)
+	RewardArt.draw_badge(self, art, id, Heroes.camp_of(look), Vector2(size.x / 2, 84), 62)
 	if needed > 0:
 		draw_rect(Rect2(3, 3, size.x - 6, 156), Color("dde1ee", 0.5))
 	draw_string(Style.TITLE, Vector2(6, 184), label, HORIZONTAL_ALIGNMENT_CENTER, size.x - 12, Style.fit(Style.TITLE, label, 20, size.x - 16), ink)

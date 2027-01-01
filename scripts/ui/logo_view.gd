@@ -9,7 +9,7 @@ var logo: Texture2D  ## gardé ici : une image libérée pendant le dessin s'aff
 
 static func create(id: String, rect: Rect2, side := "", tint := "") -> LogoView:
 	var v := LogoView.new()
-	v.deck = side if side != "" else CardDB.deck_of(id)
+	v.deck = side if side != "" else Heroes.camp_of(id)
 	v.color = tint
 	v.logo = Style.logo(id)
 	v.position = rect.position

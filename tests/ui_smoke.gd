@@ -69,16 +69,6 @@ func press(text: String) -> void:
 	await click(buttons[0])
 
 
-## Répond à la question posée par la carte choisie.
-func answer_choice() -> void:
-	var kind: String = main._choice_kind()
-	await shot("4_choix_" + kind)
-	match kind:
-		"mode": await press("Grandir : +3")
-		"discard": await click(find(CardView, func(c: CardView) -> bool: return c.targetable)[0])
-		_: await click(find(CardView, func(c: CardView) -> bool: return c.targetable)[0])
-
-
 func key(code: Key) -> void:
 	var e := InputEventKey.new()
 	e.keycode = code
@@ -103,7 +93,7 @@ func run_extras() -> bool:
 	var tips := func() -> int: return find(Coach, func(_c: Coach) -> bool: return true).size()
 	if not expect(main.game.phase == MatchState.Phase.BUY and tips.call() == 1, "le match guidé commence par l'achat"):
 		return false
-	for i in [0, 2, 3, 5]:
+	for i in [1, 3, 5, 7]:
 		await click(find(CardView, func(c: CardView) -> bool: return c.wide)[i])
 	await key(KEY_ENTER)
 	await wait(100)
@@ -127,15 +117,17 @@ func run_extras() -> bool:
 	await shot("8_historique")
 	if not expect(main.overlay == "journal", "H ouvre l'historique"):
 		return false
-	main.game.players[0].discard.assign(["robin", "alice", "holmes"])
-	await key(KEY_D)
-	await shot("8_defausse")
+	main.game.players[0].fallen.assign(["dame", "pion"])
+	main.game.players[1].fallen.assign(["tour"])
+	await key(KEY_C)
+	await shot("8_captures")
 	await key(KEY_ESCAPE)
 	if not expect(main.overlay == "", "Échap ferme la fenêtre"):
 		return false
-	# Fin de manche avec plus de 3 héros en main : on peut échanger une carte gardée.
-	main.game.players[0].hand.assign([{"id": "golem"}, {"id": "arthur"}, {"id": "wukong"}, {"id": "nemo"}, {"id": "mulan"}])
-	main.game.players[1].hand.assign([{"id": "recrue"}])
+	main.game.players[1].fallen.clear()
+	# Fin de manche avec plus de 3 pièces en main : on peut échanger une carte gardée.
+	main.game.players[0].hand.assign([{"id": "dame"}, {"id": "roi"}, {"id": "tour"}, {"id": "fou"}, {"id": "cavalier"}])
+	main.game.players[1].hand.assign([{"id": "pion"}])
 	await key(KEY_P)
 	while main.game.phase == MatchState.Phase.COMBAT or main.busy():
 		await wait(1)
@@ -161,16 +153,16 @@ func run_extras() -> bool:
 	await key(KEY_DOWN)
 	if not expect(main.game.boards[0].is_empty(), "l'arrière est interdit par le défi"):
 		return false
-	# Au clavier : l'avant, puis la cible de l'attaque, et enfin la cible d'un pouvoir.
+	# Au clavier : l'avant, puis les deux cibles de la Dame, qui finit par un échec et mat.
 	main.start_match(false)
-	main.game.ban(0, [])
-	main.game.ban(1, [])
+	main.game.ban(0, "")
+	main.game.ban(1, "")
 	main.game.starter = 0
 	main._begin_buy()
 	await key(KEY_ENTER)
-	main.game.players[0].hand.assign([{"id": "golem"}, {"id": "cyrano"}, {"id": "recrue"}])
-	main.game.players[1].hand.assign([{"id": "recrue"}])
-	for id: String in ["hercule", "loki"]:
+	main.game.players[0].hand.assign([{"id": "dame"}, {"id": "fou"}, {"id": "pion"}])
+	main.game.players[1].hand.assign([{"id": "pion"}])
+	for id: String in ["pion", "cavalier", "roi"]:
 		main.game.boards[1].append({"uid": main.game._uid(), "id": id, "row": 0})
 	main.show_combat()
 	await key(KEY_1)
@@ -179,19 +171,24 @@ func run_extras() -> bool:
 		await wait(1)
 	await shot("9_clavier_cible")
 	var hints: Array = find(CardView, func(c: CardView) -> bool: return c.key_hint != "").map(func(c: CardView) -> String: return c.key_hint)
-	if not expect(hints == ["1", "2"], "les cibles montrent leur touche : %s" % [hints]):
+	if not expect(hints == ["1", "2", "3"], "les cibles montrent leur touche : %s" % [hints]):
 		return false
 	await key(KEY_2)
-	if not expect(main.game.players[1].fallen == (["loki"] as Array[String]), "2 attaque la deuxième cible"):
+	if not expect(main.game.players[1].fallen == (["cavalier"] as Array[String]) and main.game.strikes == 1, "2 attaque la deuxième cible"):
 		return false
-	while main.busy() or main.game.turn != 0 or main.game.attacker != 0:
+	while main.busy():
 		await wait(1)
-	await shot("9_dernier_coup")
-	await key(KEY_1)
-	await key(KEY_DOWN)
-	await key(KEY_1)
-	if not expect(main.game.boards[0].any(func(u: Dictionary) -> bool: return u.id == "cyrano"), "1 choisit la cible d'un pouvoir"):
+	await shot("9_deuxieme_attaque")
+	main.game._find(main.game.attacker).unit.erase("bonus")
+	await key(KEY_2)
+	if not expect(main.game.last_result.get("mate", false), "échec et mat"):
 		return false
+	await wait(18)  # le plan rapproché
+	await shot("9_mat")
+	while main.busy():
+		await wait(1)
+	await wait(40)
+	await shot("9_mat_resultat")
 	# Le parcours : une victoire mène à l'adversaire suivant.
 	main.show_menu()
 	await press("Jouer")
@@ -203,7 +200,7 @@ func run_extras() -> bool:
 	await key(KEY_ENTER)
 	await key(KEY_ENTER)
 	main.game.players[0].wins = 2
-	main.game.boards[0].append({"uid": main.game._uid(), "id": "hercule", "row": 0})
+	main.game.boards[0].append({"uid": main.game._uid(), "id": "tour", "row": 0})
 	main.game.players[1].hand.clear()
 	main.game.turn = 0
 	main.steps.clear()
@@ -355,7 +352,7 @@ func run() -> void:
 			printerr("Les deux joueurs ont le même deck")
 			quit(1)
 			return
-		if main.looks[0] != "meduse" or main.looks[1] == "meduse" or CardDB.deck_of(main.looks[1]) != main.game.players[1].deck_id:
+		if main.looks[0] != "meduse" or main.looks[1] == "meduse" or Heroes.camp_of(main.looks[1]) != main.game.players[1].deck_id:
 			printerr("Apparences incorrectes : ", main.looks)
 			quit(1)
 			return
@@ -370,13 +367,12 @@ func run() -> void:
 		printerr("Chrono ou difficulté non repris dans le match")
 		quit(1)
 		return
-	var foe_cards: Array[String] = main.sorted_deck(main.game.players[1].deck_id)
-	for i in [9, 2, 2, 15]:  # la 3e carte est choisie, retirée puis remplacée
+	for i in [3, 1, 1, 4]:  # la 2e carte est choisie puis laissée, la 5e est retirée
 		await click(find(CardView, func(_c: CardView) -> bool: return true)[i])
-	await shot("3_elimination")
+	await shot("3_retrait")
 	await press("Valider")
-	if main.game.players[1].removed != ([foe_cards[9], foe_cards[15]] as Array[String]) or main.game.players[0].removed.size() != 2:
-		printerr("Élimination incorrecte : ", main.game.players[1].removed, main.game.players[0].removed)
+	if main.game.players[1].removed != CardDB.nobles()[4] or not main.game.players[0].has_banned:
+		printerr("Retrait incorrect : ", main.game.players[1].removed, main.game.players[0].removed)
 		quit(1)
 		return
 	if main.sound.playing != main.game.players[0].deck_id or not main.sound._music[main.sound.playing].playing:
@@ -412,12 +408,14 @@ func run() -> void:
 					continue
 				if main.game.attacker != 0:
 					await shot("4_attaque")
+					var left: int = main.game.strikes
 					if attacks == 1:
 						await press("Ne pas attaquer")
+						left = 1
 					else:
 						await click(find(CardView, func(c: CardView) -> bool: return c.targetable)[0])
 					attacks += 1
-					if main.game.attacker != 0:
+					if main.game.attacker != 0 and main.game.strikes >= left:
 						printerr("L'attaque n'a pas été prise en compte")
 						quit(1)
 						return
@@ -444,10 +442,8 @@ func run() -> void:
 					return
 				await shot("4_ligne")
 				await click(rows[steps % rows.size()])
-				if main.chosen_row >= 0:
-					await answer_choice()
 				if main.game.phase == MatchState.Phase.COMBAT and main.game._next_uid == before:
-					printerr("La carte n'a pas été jouée : ", main.selected, main.choices)
+					printerr("La carte n'a pas été jouée : ", main.selected)
 					quit(1)
 					return
 			MatchState.Phase.RESULT:

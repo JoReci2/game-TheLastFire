@@ -1,6 +1,6 @@
 class_name CloseUp
 extends Control
-## Bande en biais avec le logo du héros, son attaque et des lignes de vitesse.
+## Bande en biais avec une pièce, ce qui lui arrive et des lignes de vitesse.
 
 var deck := CardDB.ALLIANCE
 var texture: Texture2D

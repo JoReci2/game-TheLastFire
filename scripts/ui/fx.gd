@@ -203,11 +203,9 @@ static func outlined(text: String, font_size: int, color: Color, edge: Color, fo
 
 
 ## La carte jouée vole de la main jusqu'à sa place sur la ligne. Celle de l'adversaire part de dos (turn).
-func fly(played: Dictionary, masked: bool, from: Vector2, to: Vector2, seconds: float, back := "", turn := false, deck := "") -> void:
-	var card := CardView.create(played)
-	card.masked = masked
+func fly(id: String, deck: String, from: Vector2, to: Vector2, seconds: float, back := "", turn := false) -> void:
+	var card := CardView.create(id, deck)
 	card.back = back
-	card.side_deck = deck
 	card.face_down = turn
 	card.show_cost = false
 	card.position = from - card.size / 2
@@ -228,9 +226,8 @@ func fly(played: Dictionary, masked: bool, from: Vector2, to: Vector2, seconds: 
 
 ## Une unité détruite est projetée hors de la ligne.
 func fling(unit: CardView) -> void:
-	var ghost := CardView.create(unit.id, true)
+	var ghost := CardView.create(unit.id, unit.side_deck, true)
 	ghost.power = unit.power
-	ghost.side_deck = unit.side_deck
 	var at := unit.get_global_rect().position - global_position
 	ghost.position = at
 	_keep(ghost)
@@ -248,11 +245,11 @@ func fling(unit: CardView) -> void:
 	pop("Éliminée", at + ghost.size / 2 + Vector2(60, -14), 50)
 
 
-## Plan rapproché sur le logo du héros dont la capacité détruit ou retourne une unité.
-func close_up(id: String, title: String, japanese: String, seconds: float) -> void:
+## Plan rapproché sur une pièce, pour l'échec et mat.
+func close_up(id: String, deck: String, title: String, japanese: String, seconds: float) -> void:
 	var cut := CloseUp.new()
-	cut.deck = CardDB.deck_of(id)
+	cut.deck = deck
 	cut.size = size
-	cut.texture = Style.logo(id)
+	cut.texture = Style.logo("piece_" + id)
 	_keep(cut)
 	cut.play(title, japanese, seconds)

@@ -24,4 +24,4 @@ static func bonus(stage: int) -> int:
 
 ## Le camp du joueur face à cet adversaire.
 static func my_deck(stage: int) -> String:
-	return CardDB.other_deck(CardDB.deck_of(STAGES[stage].id))
+	return CardDB.other_deck(Heroes.camp_of(STAGES[stage].id))

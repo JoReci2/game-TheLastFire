@@ -1,7 +1,7 @@
 class_name CardView
 extends Control
 ## Une carte : debout dans la main, en fiche large (wide) dans les listes où l'on choisit, en petit (compact) sur le
-## plateau. Partout, une bande à la couleur du camp borde la scène du héros, avec la Force dans un médaillon et le coût
+## plateau. Partout, une bande à la couleur du camp borde la scène de la pièce, avec la Force dans un médaillon et le coût
 ## dans une flamme. Les effets sont toujours écrits sur le parchemin, jamais sur la scène.
 
 signal clicked
@@ -11,15 +11,8 @@ const SMALL := Vector2(118, 76)
 const EDGE := 3.0        ## bord de parchemin autour de la carte
 const HAND_TEXT := Vector2(102, 80)  ## place de l'effet dans la carte en main
 const FLAME := preload("res://assets/flamme.svg")
-const ARROW := 12.0      ## place de la flèche devant le nom du pouvoir
 const UP := Color("2a8a50")
 const DOWN := Color("5a3fd0")
-const LABELS := {"buff": "Bonus", "debuff": "Malus adverse"}  ## pour son camp, ou contre l'adversaire
-## Noms courts, pour les cartes en jeu.
-const SHORT := {"cavalier": "Cavalier", "invisible": "Invisible", "quichotte": "Quichotte", "silver": "Silver", "nemo": "Nemo",
-	"holmes": "Holmes", "sorciere": "Sorcière", "reine": "Reine", "chapelier": "Chapelier", "fantome": "Fantôme", "robin": "Robin",
-	"chaperon": "Chaperon", "lupin": "Lupin", "arthur": "Arthur", "dorian": "Dorian", "chat_botte": "Chat botté",
-	"creature": "Créature", "wukong": "Wukong"}
 
 var id := ""
 var title := ""
@@ -29,21 +22,23 @@ var wide := false
 var selected := false
 var disabled := false
 var highlighted := false
-var masked := false      ## carte que l'adversaire nous cache
 var face_down := false   ## carte montrée de dos, avant de se retourner
 var back := ""          ## dos de carte de son propriétaire
-var targetable := false  ## carte en jeu que l'effet choisi peut viser
+var targetable := false  ## pièce en jeu qu'on peut attaquer
 var clickable := false   ## petite carte qu'on peut cliquer, sans la signaler en jaune
 var brief := false       ## sans le texte des effets, pour les petites cartes
-var note := ""           ## étiquette : « Bloqué », « Vue »…
-var status := ""         ## état en jeu : « Figée », « Sans effet »…
+var note := ""           ## étiquette : « Trop chère », « Capturée »…
+var status := ""         ## état en jeu : « Promu »
 var forecast: Array[String] = []  ## ce que donnerait une attaque sur cette carte, en deux lignes
-var stamped := false     ## carte éliminée du deck adverse
+var stamped := false     ## type de pièce retiré à l'adversaire
 var stamp_scale := 1.0:
 	set(value):
 		stamp_scale = value
 		queue_redraw()
-var side_deck := ""       ## camp de son propriétaire, pour colorer une Recrue
+var side_deck := CardDB.ALLIANCE:  ## camp de son propriétaire, qui change son dessin
+	set(value):
+		side_deck = value
+		_art = Style.scene(id, value)
 var key_hint := ""        ## touche qui choisit cette cible, au clavier
 var show_cost := true
 var zoom := 1.0
@@ -52,45 +47,39 @@ var _hover := false
 var _art: Texture2D  ## gardée ici : une image libérée pendant le dessin s'affiche en blanc
 
 
-## card : l'identifiant d'une carte, ou une carte de la main avec ses bonus.
-static func create(card: Variant, is_compact := false, scale_factor := 1.0, area := Vector2.ZERO) -> CardView:
-	var held: Dictionary = card if card is Dictionary else {"id": card}
-	var card_id: String = held.id
+static func create(card_id: String, deck: String, is_compact := false, scale_factor := 1.0, area := Vector2.ZERO) -> CardView:
 	var v := CardView.new()
-	v.title = CardDB.title(held)
+	v.title = CardDB.get_card(card_id).name
 	v.id = card_id
-	v._art = Style.scene(card_id)
+	v.side_deck = deck
 	v.compact = is_compact
 	v.zoom = scale_factor
-	v.power = CardDB.force(held)
+	v.power = CardDB.force(card_id)
 	v.custom_minimum_size = area if area != Vector2.ZERO else (SMALL if is_compact else FULL * scale_factor)
 	v.size = v.custom_minimum_size
 	v.pivot_offset = v.size / 2
 	v.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	v.mouse_filter = Control.MOUSE_FILTER_PASS if is_compact else Control.MOUSE_FILTER_STOP
-	v.tooltip_text = describe(card_id, v.title)
+	v.tooltip_text = describe(card_id)
 	return v
 
 
-## Fiche large : la scène à gauche, les effets à droite.
-static func create_wide(card: Variant, area: Vector2) -> CardView:
-	var v := create(card, false, 1.0, area)
+## Fiche large : la scène à gauche, le pouvoir à droite.
+static func create_wide(card_id: String, deck: String, area: Vector2) -> CardView:
+	var v := create(card_id, deck, false, 1.0, area)
 	v.wide = true
 	v.tooltip_text = ""
 	return v
 
 
 ## Fiche complète d'une carte, en texte.
-static func describe(card_id: String, name := "") -> String:
+static func describe(card_id: String) -> String:
 	var card := CardDB.get_card(card_id)
-	var text: String = name if name != "" else card.name
-	return text + ("\n%s (%s) : %s" % [card.skill, LABELS[card.kind].to_lower(), card.text] if card.kind != "" else "")
+	return "%s\n%s : %s" % [card.name, card.skill, card.text]
 
 
-## Aux couleurs de l'Ombre. Une Recrue prend celles de son propriétaire.
 func is_dark() -> bool:
-	var deck := CardDB.deck_of(id)
-	return (deck if deck != "" else side_deck) == CardDB.SHADOW
+	return side_deck == CardDB.SHADOW
 
 
 func _ready() -> void:
@@ -130,10 +119,6 @@ func _draw_card() -> void:
 	var all := Rect2(Vector2.ZERO, FULL)
 	var shade := _shade()
 	_draw_ground(all, 9, shade)
-	if masked:
-		_draw_back(all)
-		draw_set_transform(Vector2.ZERO)
-		return
 	var camp := Style.card_color(dark) * shade
 	var foot := FULL.y - EDGE if brief else 113.0
 	Style.draw_cover(self, _art, Rect2(27, 32, FULL.x - 27 - EDGE, foot - 32), shade)
@@ -147,18 +132,16 @@ func _draw_card() -> void:
 	draw_string(Style.CARD_TITLE, Vector2(0, 0), side, HORIZONTAL_ALIGNMENT_CENTER, 112, 14, Style.PARCHMENT)
 	draw_set_transform(Vector2(0, lift * zoom), 0, Vector2.ONE * zoom)
 	draw_force(self, Vector2(21, 21), 18, power, card.power, shade)
-	if show_cost and card.kind != "":
+	if show_cost and card.cost > 0:
 		draw_cost(self, card.cost, Vector2(15, 183), 30, shade)
 	if not brief:
 		_draw_filet(Rect2(31, 117, FULL.x - 38, 80), shade)
-		if card.kind == "":
-			draw_string(Style.CARD_TEXT, Vector2(35, 161), "Sans effet", HORIZONTAL_ALIGNMENT_CENTER, HAND_TEXT.x, 15, Color(Style.CARD_INK, 0.7))
 		draw_effect(self, fit_effect(card, HAND_TEXT.x, HAND_TEXT.y, 15, 11), Rect2(Vector2(35, 117), HAND_TEXT))
 	if note != "":
 		draw_style_box(Style.box(Style.CARD_INK, false, 3), Rect2(48, 92, 76, 18))
 		draw_string(Style.CARD_SKILL, Vector2(48, 106), note, HORIZONTAL_ALIGNMENT_CENTER, 76, 14, Style.SUN)
 	if stamped:
-		_draw_stamp(FULL * zoom / 2, -14, zoom)
+		_draw_stamp(FULL * zoom / 2, -14, zoom * 0.85)
 	draw_set_transform(Vector2.ZERO)
 
 
@@ -267,18 +250,18 @@ func _draw_filet(rect: Rect2, shade: Color) -> void:
 
 func _draw_stamp(at: Vector2, degrees: float, factor: float) -> void:
 	draw_set_transform(at, deg_to_rad(degrees), Vector2.ONE * factor * stamp_scale)
-	draw_rect(Rect2(-76, -21, 152, 42), Style.SUN)
-	draw_string(Style.CARD_TITLE, Vector2(-76, 10), "Éliminée", HORIZONTAL_ALIGNMENT_CENTER, 152, 30, Style.CARD_INK)
+	draw_rect(Rect2(-62, -21, 124, 42), Style.SUN)
+	draw_string(Style.CARD_TITLE, Vector2(-62, 10), "Retirée", HORIZONTAL_ALIGNMENT_CENTER, 124, 30, Style.CARD_INK)
 
 
-## L'effet, à la plus grande taille qui tient dans la zone : {"size", "height", "lines", "kind", "skill", "skill_size"}.
+## L'effet, à la plus grande taille qui tient dans la zone : {"size", "height", "lines", "skill", "skill_size"}.
 static func fit_effect(card: Dictionary, width: float, height: float, largest: int, smallest: int) -> Dictionary:
 	var fitted := {}
 	for font_size in range(largest, smallest - 1, -1):
 		var lines := _wrap(card.text, font_size, width)
-		var skill_size := Style.fit(Style.CARD_SKILL, card.skill, font_size + 1, width - ARROW)
-		fitted = {"size": font_size, "height": (skill_size * 1.25 + lines.size() * _leading(font_size)) if card.kind != "" else 0.0,
-			"lines": lines, "kind": card.kind, "skill": card.skill, "skill_size": skill_size}
+		var skill_size := Style.fit(Style.CARD_SKILL, card.skill, font_size + 1, width)
+		fitted = {"size": font_size, "height": skill_size * 1.25 + lines.size() * _leading(font_size),
+			"lines": lines, "skill": card.skill, "skill_size": skill_size}
 		if fitted.height <= height:
 			break
 	return fitted
@@ -288,19 +271,10 @@ static func _leading(font_size: int) -> float:
 	return roundf(font_size * 1.12)
 
 
-## Le nom du pouvoir, en vert pour un bonus ou en rouge pour un malus infligé à l'adversaire, puis le texte, au milieu de la zone.
+## Le nom du pouvoir en vert, puis son texte, au milieu de la zone.
 static func draw_effect(on: CanvasItem, effect: Dictionary, rect: Rect2) -> void:
-	if effect.kind == "":
-		return
-	var buff: bool = effect.kind == "buff"
-	var color := Color("1f6340") if buff else Color("a3263f")
-	var width: float = Style.CARD_SKILL.get_string_size(effect.skill, HORIZONTAL_ALIGNMENT_LEFT, -1, effect.skill_size).x + ARROW
-	var left := rect.get_center().x - width / 2
 	var y: float = rect.get_center().y - effect.height / 2 + effect.skill_size * 0.9
-	var way := 1.0 if buff else -1.0
-	var c := Vector2(left + 4.5, y - effect.skill_size * 0.3)
-	Style.smooth(on, [c + Vector2(-4, 3 * way), c + Vector2(4, 3 * way), c + Vector2(0, -3.5 * way)], color)
-	on.draw_string(Style.CARD_SKILL, Vector2(left + ARROW, y), effect.skill, HORIZONTAL_ALIGNMENT_LEFT, -1, effect.skill_size, color)
+	on.draw_string(Style.CARD_SKILL, Vector2(rect.position.x, y), effect.skill, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, effect.skill_size, Color("1f6340"))
 	y += effect.skill_size * 0.35
 	for line: String in effect.lines:
 		y += _leading(effect.size)
@@ -357,35 +331,20 @@ func reveal(owner_back: String, delay: float) -> void:
 	t.tween_property(self, "scale:x", 1.0, 0.13).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
 
 
-## Dos d'une carte cachée.
-func _draw_back(rect: Rect2) -> void:
-	RewardArt.draw_back(self, back, rect)
-	var middle := rect.get_center()
-	var radius := rect.size.y * 0.36
-	draw_circle(middle, radius, Color(Style.INK, 0.8), true, -1.0, true)
-	draw_string(Style.TITLE, Vector2(rect.position.x, middle.y + radius * 0.62), "?", HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, int(radius * 1.8), Style.PAPER)
-
-
 func _draw_unit() -> void:
 	var card := CardDB.get_card(id)
 	var all := Rect2(Vector2.ZERO, size)
 	if highlighted or targetable:
 		draw_style_box(Style.box(Style.SUN, false, 11), all.grow(6 if targetable and _hover else 4))
-	var shade := Color(0.72, 0.9, 1.0) if status == "Figée" else Color.WHITE
-	_draw_ground(all, 7, shade)
-	if masked:
-		_draw_back(Rect2(EDGE, EDGE, size.x - EDGE * 2, size.y - EDGE * 2))
-		_draw_rim(all, 7, shade)
-		return
-	var camp := Style.card_color(is_dark()) * shade
+	_draw_ground(all, 7, Color.WHITE)
+	var camp := Style.card_color(is_dark())
 	var strip := 37.0 if size.x > 100 else 31.0
 	var art := Rect2(EDGE + strip, EDGE + 19, size.x - EDGE * 2 - strip, size.y - EDGE * 2 - 19)
-	Style.draw_cover(self, _art, art, shade)
+	Style.draw_cover(self, _art, art)
 	draw_rect(Rect2(EDGE, EDGE, size.x - EDGE * 2, 19), camp)
 	draw_rect(Rect2(EDGE, EDGE, strip, size.y - EDGE * 2), camp)
-	_draw_rim(all, 7, shade)
-	var short: String = "Hyde" if title == "Mister Hyde" else SHORT.get(id, title)
-	_draw_name(short, Rect2(7, EDGE, size.x - 14, 19), 16)
+	_draw_rim(all, 7, Color.WHITE)
+	_draw_name(title, Rect2(7, EDGE, size.x - 14, 19), 16)
 	draw_force(self, Vector2(EDGE + strip / 2, art.get_center().y), strip / 2 - 1, power, card.power, Color.WHITE)
 	if not forecast.is_empty():
 		draw_rect(art, Color(Style.CARD_INK, 0.92))
