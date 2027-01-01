@@ -1,14 +1,18 @@
 class_name CardView
 extends Control
 ## Une carte : debout dans la main, en fiche large (wide) dans les listes où l'on choisit, en petit (compact) sur le
-## plateau. Les effets sont toujours écrits sur un fond uni, jamais sur le dessin.
+## plateau. Partout, une bande à la couleur du camp borde la scène du héros, avec la Force dans un médaillon et le coût
+## dans une flamme. Les effets sont toujours écrits sur le parchemin, jamais sur la scène.
 
 signal clicked
 
 const FULL := Vector2(148, 204)
 const SMALL := Vector2(118, 76)
-const LABEL := 21.0      ## hauteur de l'étiquette qui nomme le pouvoir
-const UP := Color("2fc46a")
+const EDGE := 3.0        ## bord de parchemin autour de la carte
+const HAND_TEXT := Vector2(102, 80)  ## place de l'effet dans la carte en main
+const FLAME := preload("res://assets/flamme.svg")
+const ARROW := 12.0      ## place de la flèche devant le nom du pouvoir
+const UP := Color("2a8a50")
 const DOWN := Color("5a3fd0")
 const LABELS := {"buff": "Bonus", "debuff": "Malus adverse"}  ## pour son camp, ou contre l'adversaire
 ## Noms courts, pour les cartes en jeu.
@@ -55,7 +59,7 @@ static func create(card: Variant, is_compact := false, scale_factor := 1.0, area
 	var v := CardView.new()
 	v.title = CardDB.title(held)
 	v.id = card_id
-	v._art = Style.logo(card_id)
+	v._art = Style.scene(card_id)
 	v.compact = is_compact
 	v.zoom = scale_factor
 	v.power = CardDB.force(held)
@@ -68,7 +72,7 @@ static func create(card: Variant, is_compact := false, scale_factor := 1.0, area
 	return v
 
 
-## Fiche large : le dessin à gauche, les effets à droite.
+## Fiche large : la scène à gauche, les effets à droite.
 static func create_wide(card: Variant, area: Vector2) -> CardView:
 	var v := create(card, false, 1.0, area)
 	v.wide = true
@@ -123,136 +127,207 @@ func _draw_card() -> void:
 	elif _hover and not disabled:
 		lift = -6.0
 	draw_set_transform(Vector2(0, lift * zoom), 0, Vector2.ONE * zoom)
-	var frame := Style.box(Color("2b0f33") if dark else Style.PAPER, false, 12)
-	if selected and not stamped:
-		frame.bg_color = Style.SUN
-		frame.shadow_color = Color(Style.SUN, 0.55)
-		frame.shadow_size = 12
-	else:
-		frame.shadow_color = Color(Style.INK, 0.25)
-		frame.shadow_size = 1
-		frame.shadow_offset = Vector2(0, 5)
-		if _hover and not disabled:
-			frame.bg_color = Style.SUN
-	draw_style_box(frame, Rect2(-Vector2(4, 4), FULL + Vector2(8, 8)))
-	var shade := Color(0.42, 0.42, 0.5) if stamped else (Color(0.7, 0.7, 0.78) if disabled else Color.WHITE)
+	var all := Rect2(Vector2.ZERO, FULL)
+	var shade := _shade()
+	_draw_ground(all, 9, shade)
 	if masked:
-		_draw_back(Rect2(Vector2.ZERO, FULL))
+		_draw_back(all)
 		draw_set_transform(Vector2.ZERO)
 		return
-	var texts := {} if brief else fit_effect(card, FULL.x - 16, 112, 16, 12)
-	var top: float = FULL.y if brief else FULL.y - 28 - texts.height
-	_draw_art(Rect2(0, 0, FULL.x, top), shade)
-	var tag := Color(Style.NIGHT if dark else Style.PAPER) * shade
-	var number := Style.PAPER if dark else Style.INK
-	if power != card.power:
-		tag = (UP if power > card.power else DOWN) * shade
-		number = Style.PAPER
-	Style.smooth(self, [Vector2(0, 8), Vector2(8, 0), Vector2(52, 0), Vector2(41, 40), Vector2(0, 40)], tag)
-	draw_string(Style.TITLE, Vector2(0, 33), str(power), HORIZONTAL_ALIGNMENT_CENTER, 45, 36, number)
-	if show_cost:
-		draw_circle(Vector2(127, 23), 18, Style.INK, true, -1.0, true)
-		draw_circle(Vector2(127, 23), 16, Style.SUN * shade, true, -1.0, true)
-		draw_string(Style.TITLE, Vector2(109, 30), str(card.cost), HORIZONTAL_ALIGNMENT_CENTER, 34, 20, Style.INK)
+	var camp := Style.card_color(dark) * shade
+	var foot := FULL.y - EDGE if brief else 113.0
+	Style.draw_cover(self, _art, Rect2(27, 32, FULL.x - 27 - EDGE, foot - 32), shade)
+	draw_rect(Rect2(EDGE, EDGE, FULL.x - EDGE * 2, 29), camp)
+	draw_rect(Rect2(EDGE, EDGE, 24, FULL.y - EDGE * 2), camp)
+	_draw_rim(all, 9, shade)
+	_draw_name(title, Rect2(42, EDGE, FULL.x - 48, 29), 21)
+	# Le camp, écrit de bas en haut sur la bande
+	var side: String = "Ombre" if dark else "Alliance"
+	draw_set_transform(Vector2(20, 162 + lift) * zoom, -PI / 2, Vector2.ONE * zoom)
+	draw_string(Style.CARD_TITLE, Vector2(0, 0), side, HORIZONTAL_ALIGNMENT_CENTER, 112, 14, Style.PARCHMENT)
+	draw_set_transform(Vector2(0, lift * zoom), 0, Vector2.ONE * zoom)
+	draw_force(self, Vector2(21, 21), 18, power, card.power, shade)
+	if show_cost and card.kind != "":
+		draw_cost(self, card.cost, Vector2(15, 183), 30, shade)
+	if not brief:
+		_draw_filet(Rect2(31, 117, FULL.x - 38, 80), shade)
+		if card.kind == "":
+			draw_string(Style.CARD_TEXT, Vector2(35, 161), "Sans effet", HORIZONTAL_ALIGNMENT_CENTER, HAND_TEXT.x, 15, Color(Style.CARD_INK, 0.7))
+		draw_effect(self, fit_effect(card, HAND_TEXT.x, HAND_TEXT.y, 15, 11), Rect2(Vector2(35, 117), HAND_TEXT))
 	if note != "":
-		draw_style_box(Style.box(Style.INK, true, 3), Rect2(56, 5, 48 if show_cost else 86, 20))
-		draw_string(Style.BODY, Vector2(56, 20), note, HORIZONTAL_ALIGNMENT_CENTER, 48 if show_cost else 86, 12, Style.SUN)
-	if brief:
-		draw_string(Style.TITLE, Vector2(7, 192), title, HORIZONTAL_ALIGNMENT_CENTER, 134, Style.fit(Style.TITLE, title, 23, 134), Style.PAPER)
-	else:
-		draw_rect(Rect2(0, top, FULL.x, FULL.y - top), Style.NIGHT if dark else Style.PAPER)
-		draw_string(Style.TITLE, Vector2(8, top + 19), title, HORIZONTAL_ALIGNMENT_LEFT, -1, Style.fit(Style.TITLE, title, 19, 132), Style.PAPER if dark else Style.INK)
-		draw_effect(self, texts, Vector2(8, top + 25), dark)
+		draw_style_box(Style.box(Style.CARD_INK, false, 3), Rect2(48, 92, 76, 18))
+		draw_string(Style.CARD_SKILL, Vector2(48, 106), note, HORIZONTAL_ALIGNMENT_CENTER, 76, 14, Style.SUN)
 	if stamped:
-		draw_set_transform(FULL * zoom / 2, deg_to_rad(-14), Vector2.ONE * zoom * stamp_scale)
-		draw_rect(Rect2(-86, -23, 172, 46), Style.SUN)
-		draw_string(Style.TITLE, Vector2(-86, 10), "Éliminée", HORIZONTAL_ALIGNMENT_CENTER, 172, 29, Style.INK)
+		_draw_stamp(FULL * zoom / 2, -14, zoom)
 	draw_set_transform(Vector2.ZERO)
-
-
-func _draw_art(rect: Rect2, shade: Color) -> void:
-	Style.draw_logo(self, _art, is_dark(), rect, shade)
 
 
 func _draw_wide() -> void:
 	var card := CardDB.get_card(id)
-	var dark := is_dark()
 	var big := size.y > 130
-	var edge := 4.0 if selected or (_hover and not disabled) else 2.0
-	var frame := Style.box(Style.SUN if edge > 2 else (Color("6b2f63") if dark else Style.PAPER), false, 10)
-	frame.shadow_color = Color(Style.SUN, 0.6) if selected else Color(Style.INK, 0.25)
-	frame.shadow_size = 10 if selected else 1
-	frame.shadow_offset = Vector2.ZERO if selected else Vector2(0, 4)
-	draw_style_box(frame, Rect2(Vector2.ZERO, size).grow(edge))
-	draw_rect(Rect2(Vector2.ZERO, size), Style.NIGHT if dark else Style.PAPER)
-	var shade := Color(0.5, 0.5, 0.58) if disabled or stamped else Color.WHITE
-	var art := Rect2(0, 0, 100 if big else 56, size.y)
-	_draw_art(art, shade)
-	var unit := 1.0 if big else 0.8
-	Style.smooth(self, [Vector2.ZERO, Vector2(48, 0) * unit, Vector2(39, 36) * unit, Vector2(0, 36) * unit], Style.NIGHT if dark else Style.PAPER)
-	draw_string(Style.TITLE, Vector2(0, 30 * unit), str(power), HORIZONTAL_ALIGNMENT_CENTER, 42 * unit, int(33 * unit), Style.PAPER if dark else Style.INK)
+	var all := Rect2(Vector2.ZERO, size)
+	var shade := _shade()
+	_draw_ground(all, 9, shade)
+	var camp := Style.card_color(is_dark()) * shade
+	var band := 30.0 if big else 25.0
+	var strip := 34.0 if big else 29.0
+	var art := Rect2(EDGE + strip, EDGE + band, 88 if big else 62, size.y - EDGE * 2 - band)
+	Style.draw_cover(self, _art, art, shade)
+	draw_rect(Rect2(EDGE, EDGE, size.x - EDGE * 2, band), camp)
+	draw_rect(Rect2(EDGE, EDGE, strip, size.y - EDGE * 2), camp)
+	_draw_rim(all, 9, shade)
+	var radius := 20.0 if big else 17.0
+	draw_force(self, Vector2.ONE * (EDGE + radius), radius, power, card.power, shade)
+	_draw_name(title, Rect2(EDGE + radius * 2 + 6, EDGE, size.x - EDGE - radius * 2 - 14, band), 23 if big else 19)
 	if show_cost:
-		var at := Vector2(22, size.y - 22 * unit) if big else Vector2(18, size.y - 18)
-		draw_circle(at, 19 * unit, Style.INK, true, -1.0, true)
-		draw_circle(at, 17 * unit, Style.SUN, true, -1.0, true)
-		draw_string(Style.TITLE, at + Vector2(-17, 8 * unit), str(card.cost), HORIZONTAL_ALIGNMENT_CENTER, 33, int(23 * unit), Style.INK)
-	var left := art.end.x + (9 if big else 7)
-	var room := size.x - left - 8
-	var name_size := Style.fit(Style.TITLE, title, 22 if big else 17, room)
-	var under := 32.0 if big else 23.0
-	draw_string(Style.TITLE, Vector2(left, under - 8 if big else 17.0), title, HORIZONTAL_ALIGNMENT_LEFT, -1, name_size, Style.PAPER if dark else Style.INK)
-	draw_effect(self, fit_effect(card, room, size.y - under - 4, 20 if big else 16, 12), Vector2(left, under), dark)
+		draw_cost(self, card.cost, Vector2(EDGE + strip / 2, size.y - (26 if big else 22)), 36 if big else 30, shade)
+	draw_effect(self, fit_wide(card, size), wide_text(size))
 	if note != "":
-		draw_rect(Rect2(0, size.y / 2 - 12, art.size.x, 24), Style.INK)
-		draw_string(Style.BODY, Vector2(0, size.y / 2 + 6), note, HORIZONTAL_ALIGNMENT_CENTER, art.size.x, 15, Style.SUN)
+		draw_rect(Rect2(art.position.x, size.y / 2 - 1, art.size.x, 24), Style.CARD_INK)
+		draw_string(Style.CARD_SKILL, Vector2(art.position.x, size.y / 2 + 16), note, HORIZONTAL_ALIGNMENT_CENTER, art.size.x, Style.fit(Style.CARD_SKILL, note, 16, art.size.x - 4), Style.SUN)
 	if stamped:
-		draw_rect(Rect2(Vector2.ZERO, size), Color(Style.INK, 0.45))
-		draw_set_transform(size / 2, deg_to_rad(-9), Vector2.ONE * stamp_scale)
-		draw_rect(Rect2(-86, -23, 172, 46), Style.SUN)
-		draw_string(Style.TITLE, Vector2(-86, 10), "Éliminée", HORIZONTAL_ALIGNMENT_CENTER, 172, 29, Style.INK)
+		draw_rect(all, Color(Style.CARD_INK, 0.35))
+		_draw_stamp(size / 2, -9, 1.0)
 		draw_set_transform(Vector2.ZERO)
 
 
-## L'effet, à la plus grande taille qui tient dans la zone : {"size", "height", "lines", "kind", "skill", "width"}.
+## Place du texte dans une fiche large.
+static func wide_text(area: Vector2) -> Rect2:
+	var left := 132.0 if area.y > 130 else 100.0
+	var top := 36.0 if area.y > 130 else 30.0
+	return Rect2(left, top, area.x - left - 9, area.y - top - 6)
+
+
+static func fit_wide(card: Dictionary, area: Vector2) -> Dictionary:
+	var room := wide_text(area).size
+	return fit_effect(card, room.x, room.y, 20 if area.y > 130 else 16, 12)
+
+
+func _shade() -> Color:
+	return Color(0.55, 0.55, 0.6) if stamped else (Color(0.78, 0.78, 0.82) if disabled else Color.WHITE)
+
+
+## Le parchemin, entouré de jaune quand la carte est choisie ou survolée.
+func _draw_ground(rect: Rect2, radius: int, shade: Color) -> void:
+	var chosen := selected and not stamped
+	if chosen or (_hover and not disabled):
+		var halo := Style.box(Style.SUN, false, radius + 4)
+		halo.shadow_color = Color(Style.SUN, 0.55)
+		halo.shadow_size = 12 if chosen else 0
+		draw_style_box(halo, rect.grow(4))
+	var ground := Style.box(Style.PARCHMENT * shade, false, radius)
+	ground.shadow_color = Color(Style.CARD_INK, 0.3)
+	ground.shadow_size = 2
+	ground.shadow_offset = Vector2(0, 3)
+	draw_style_box(ground, rect)
+
+
+## Le bord de parchemin, posé par-dessus la scène pour en arrondir les coins.
+func _draw_rim(rect: Rect2, radius: int, shade: Color) -> void:
+	var rim := Style.box(Style.PARCHMENT, false, radius)
+	rim.draw_center = false
+	rim.border_color = Style.PARCHMENT * shade
+	rim.set_border_width_all(int(EDGE))
+	draw_style_box(rim, rect)
+
+
+func _draw_name(text: String, rect: Rect2, largest: int) -> void:
+	var font_size := Style.fit(Style.CARD_TITLE, text, largest, rect.size.x)
+	draw_string(Style.CARD_TITLE, Vector2(rect.position.x, rect.get_center().y + font_size * 0.31), text, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, font_size, Style.PARCHMENT)
+
+
+## La Force dans son médaillon, vert si elle a monté, violet si elle a baissé.
+static func draw_force(on: CanvasItem, at: Vector2, radius: float, force: int, base: int, shade := Color.WHITE) -> void:
+	var ground := Style.PARCHMENT
+	if force != base:
+		ground = UP if force > base else DOWN
+	on.draw_circle(at, radius, Style.GOLD * shade, true, -1.0, true)
+	on.draw_circle(at, radius * 0.86, ground * shade, true, -1.0, true)
+	var font_size := int(radius * (1.4 if force < 10 else 1.15))
+	on.draw_string(Style.CARD_TITLE, at + Vector2(-radius, font_size * 0.32), str(force), HORIZONTAL_ALIGNMENT_CENTER, radius * 2, font_size,
+		Style.CARD_INK if force == base else Style.PARCHMENT)
+
+
+## Le coût en braises, dans une flamme de la hauteur donnée.
+static func draw_cost(on: CanvasItem, cost: int, at: Vector2, height: float, shade := Color.WHITE) -> void:
+	on.draw_texture_rect(FLAME, Rect2(at - Vector2(height * 0.4, height / 2), Vector2(height * 0.8, height)), false, shade)
+	on.draw_string(Style.CARD_TITLE, at + Vector2(-height / 2, height * 0.33), str(cost), HORIZONTAL_ALIGNMENT_CENTER, height, int(height * 0.54), Style.CARD_INK)
+
+
+## Le filet doré autour du texte, aux coins creusés.
+func _draw_filet(rect: Rect2, shade: Color) -> void:
+	var line := PackedVector2Array()
+	var corners := [rect.position, Vector2(rect.end.x, rect.position.y), rect.end, Vector2(rect.position.x, rect.end.y)]
+	for i in 4:
+		for step in 7:
+			line.append(corners[i] + Vector2.from_angle(PI / 2 + i * PI / 2 - step * PI / 12) * 5)
+	line.append(line[0])
+	draw_polyline(line, Style.GOLD * shade, 1.2, true)
+
+
+func _draw_stamp(at: Vector2, degrees: float, factor: float) -> void:
+	draw_set_transform(at, deg_to_rad(degrees), Vector2.ONE * factor * stamp_scale)
+	draw_rect(Rect2(-76, -21, 152, 42), Style.SUN)
+	draw_string(Style.CARD_TITLE, Vector2(-76, 10), "Éliminée", HORIZONTAL_ALIGNMENT_CENTER, 152, 30, Style.CARD_INK)
+
+
+## L'effet, à la plus grande taille qui tient dans la zone : {"size", "height", "lines", "kind", "skill", "skill_size"}.
 static func fit_effect(card: Dictionary, width: float, height: float, largest: int, smallest: int) -> Dictionary:
 	var fitted := {}
 	for font_size in range(largest, smallest - 1, -1):
 		var lines := _wrap(card.text, font_size, width)
-		fitted = {"size": font_size, "height": (LABEL + lines.size() * _leading(font_size) + 4) if card.kind != "" else 0.0,
-			"lines": lines, "kind": card.kind, "skill": card.skill, "width": width}
+		var skill_size := Style.fit(Style.CARD_SKILL, card.skill, font_size + 1, width - ARROW)
+		fitted = {"size": font_size, "height": (skill_size * 1.25 + lines.size() * _leading(font_size)) if card.kind != "" else 0.0,
+			"lines": lines, "kind": card.kind, "skill": card.skill, "skill_size": skill_size}
 		if fitted.height <= height:
 			break
 	return fitted
 
 
 static func _leading(font_size: int) -> float:
-	return roundf(font_size * 1.18)
+	return roundf(font_size * 1.12)
 
 
-## Le nom du pouvoir, sur une étiquette verte pour un bonus ou rose pour un malus infligé à l'adversaire, puis le texte.
-static func draw_effect(on: CanvasItem, effect: Dictionary, at: Vector2, dark: bool) -> void:
+## Le nom du pouvoir, en vert pour un bonus ou en rouge pour un malus infligé à l'adversaire, puis le texte, au milieu de la zone.
+static func draw_effect(on: CanvasItem, effect: Dictionary, rect: Rect2) -> void:
 	if effect.kind == "":
 		return
 	var buff: bool = effect.kind == "buff"
-	var color := (Color("9dffbe") if dark else Color("0b6b39")) if buff else (Color("ffb3c8") if dark else Color("a80f43"))
-	var label: String = effect.skill
-	var font_size := Style.fit(Style.BODY, label, 13, effect.width - 23)
-	var width := Style.BODY.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x + 23
-	on.draw_style_box(Style.box(color, false, 4), Rect2(at.x, at.y + 2, width, 17))
+	var color := Color("1f6340") if buff else Color("a3263f")
+	var width: float = Style.CARD_SKILL.get_string_size(effect.skill, HORIZONTAL_ALIGNMENT_LEFT, -1, effect.skill_size).x + ARROW
+	var left := rect.get_center().x - width / 2
+	var y: float = rect.get_center().y - effect.height / 2 + effect.skill_size * 0.9
 	var way := 1.0 if buff else -1.0
-	var ink := Style.NIGHT if dark else Style.PAPER
-	var c := Vector2(at.x + 9, at.y + 10.5)
-	on.draw_colored_polygon([c + Vector2(-4.5, 3.5 * way), c + Vector2(4.5, 3.5 * way), c + Vector2(0, -4.5 * way)], ink)
-	on.draw_string(Style.BODY, Vector2(at.x + 17, at.y + 15), label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, ink)
-	var step := _leading(effect.size)
-	var y := at.y + LABEL
+	var c := Vector2(left + 4.5, y - effect.skill_size * 0.3)
+	Style.smooth(on, [c + Vector2(-4, 3 * way), c + Vector2(4, 3 * way), c + Vector2(0, -3.5 * way)], color)
+	on.draw_string(Style.CARD_SKILL, Vector2(left + ARROW, y), effect.skill, HORIZONTAL_ALIGNMENT_LEFT, -1, effect.skill_size, color)
+	y += effect.skill_size * 0.35
 	for line: String in effect.lines:
-		y += step
-		on.draw_string(Style.BODY, Vector2(at.x, y - step * 0.2), line, HORIZONTAL_ALIGNMENT_LEFT, -1, effect.size, Style.PAPER if dark else Style.INK)
+		y += _leading(effect.size)
+		on.draw_string(Style.CARD_TEXT, Vector2(rect.position.x, y - effect.size * 0.18), line, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, effect.size, Style.CARD_INK)
 
 
-## Découpe le texte en lignes, pour garder un interligne serré. Un nombre reste avec le mot qui le précède.
+## Découpe le texte en lignes de longueurs proches.
 static func _wrap(text: String, font_size: int, width: float) -> PackedStringArray:
+	var lines := _wrap_at(text, font_size, width)
+	while width > 40:
+		width -= 4
+		var tighter := _wrap_at(text, font_size, width)
+		if tighter.size() > lines.size() or _widest(tighter, font_size) > width:
+			break
+		lines = tighter
+	return lines
+
+
+static func _widest(lines: PackedStringArray, font_size: int) -> float:
+	var widest := 0.0
+	for line in lines:
+		widest = maxf(widest, Style.CARD_TEXT.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x)
+	return widest
+
+
+## Découpe le texte à une largeur donnée. Un nombre reste avec le mot qui le précède.
+static func _wrap_at(text: String, font_size: int, width: float) -> PackedStringArray:
 	var lines := PackedStringArray()
 	if text == "":
 		return lines
@@ -260,7 +335,7 @@ static func _wrap(text: String, font_size: int, width: float) -> PackedStringArr
 	var line := ""
 	for word in glue.sub(text, "\u00a0", true).split(" "):
 		var longer := word if line == "" else line + " " + word
-		if line != "" and Style.BODY.get_string_size(longer, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > width:
+		if line != "" and Style.CARD_TEXT.get_string_size(longer, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > width:
 			lines.append(line)
 			line = word
 		else:
@@ -293,39 +368,33 @@ func _draw_back(rect: Rect2) -> void:
 
 func _draw_unit() -> void:
 	var card := CardDB.get_card(id)
-	var dark := is_dark()
-	var rect := Rect2(Vector2.ZERO, size)
-	var shape := Style.slanted(rect)
-	var thick := 6.0 if targetable and _hover else (4.0 if highlighted or targetable else 3.0)
-	draw_colored_polygon(Style.slanted(Rect2(Vector2(-3, 3), size + Vector2(6, 6))), Color(Style.INK, 0.22))
-	Style.smooth(self, Style.slanted(rect.grow(thick)), Style.SUN if highlighted or targetable else Style.PAPER)
-	if masked:
-		draw_colored_polygon(shape, Style.NIGHT)
-		_draw_back(Rect2(14, 2, size.x - 28, size.y - 4))
-		return
+	var all := Rect2(Vector2.ZERO, size)
+	if highlighted or targetable:
+		draw_style_box(Style.box(Style.SUN, false, 11), all.grow(6 if targetable and _hover else 4))
 	var shade := Color(0.72, 0.9, 1.0) if status == "Figée" else Color.WHITE
-	draw_colored_polygon(shape, Style.accent(CardDB.SHADOW if dark else CardDB.ALLIANCE) * shade)
-	var top := 18.0 if status != "" else 5.0
-	var side := size.y - 24 - top
-	draw_texture_rect(_art, Rect2((size.x - side) / 2 + 3, top, side, side), false, shade)
-	if not forecast.is_empty():
-		draw_colored_polygon(Style.slanted(Rect2(2, 0, size.x - 4, 50)), Color(Style.INK, 0.92))
-		for i in forecast.size():
-			draw_string(Style.TITLE, Vector2(2, 21 + i * 22), forecast[i], HORIZONTAL_ALIGNMENT_CENTER, size.x, 20 if i == 0 else 17, Style.SUN if i == 0 else Style.PAPER)
-	elif status != "":
-		draw_colored_polygon(Style.slanted(Rect2(3, 0, size.x - 6, 17)), Color(Style.INK, 0.85))
-		draw_string(Style.BODY, Vector2(4, 13), status, HORIZONTAL_ALIGNMENT_CENTER, size.x, Style.fit(Style.BODY, status, 13, size.x - 12), Style.SUN)
-	var slant := size.y * Style.SKEW / 2
-	draw_colored_polygon([Vector2(-slant + 3, size.y - 21), Vector2(size.x - slant + 3, size.y - 21), Vector2(size.x - slant, size.y), Vector2(-slant, size.y)], Color(Style.INK, 0.88))
+	_draw_ground(all, 7, shade)
+	if masked:
+		_draw_back(Rect2(EDGE, EDGE, size.x - EDGE * 2, size.y - EDGE * 2))
+		_draw_rim(all, 7, shade)
+		return
+	var camp := Style.card_color(is_dark()) * shade
+	var strip := 37.0 if size.x > 100 else 31.0
+	var art := Rect2(EDGE + strip, EDGE + 19, size.x - EDGE * 2 - strip, size.y - EDGE * 2 - 19)
+	Style.draw_cover(self, _art, art, shade)
+	draw_rect(Rect2(EDGE, EDGE, size.x - EDGE * 2, 19), camp)
+	draw_rect(Rect2(EDGE, EDGE, strip, size.y - EDGE * 2), camp)
+	_draw_rim(all, 7, shade)
 	var short: String = "Hyde" if title == "Mister Hyde" else SHORT.get(id, title)
-	draw_string(Style.BODY, Vector2(36, size.y - 5), short, HORIZONTAL_ALIGNMENT_CENTER, size.x - 42, Style.fit(Style.BODY, short, 14, size.x - 44), Style.PAPER)
-	var tag := Style.NIGHT if dark else Style.PAPER
-	var ink := Style.PAPER if dark else Style.INK
-	if power != card.power:
-		tag = UP if power > card.power else DOWN
-		ink = Style.PAPER
-	Style.smooth(self, [Vector2(-slant + 4, size.y - 25), Vector2(34, size.y - 25), Vector2(38, size.y), Vector2(-slant, size.y)], tag)
-	draw_string(Style.TITLE, Vector2(-4, size.y - 4), str(power), HORIZONTAL_ALIGNMENT_CENTER, 39, 23, ink)
+	_draw_name(short, Rect2(7, EDGE, size.x - 14, 19), 16)
+	draw_force(self, Vector2(EDGE + strip / 2, art.get_center().y), strip / 2 - 1, power, card.power, Color.WHITE)
+	if not forecast.is_empty():
+		draw_rect(art, Color(Style.CARD_INK, 0.92))
+		for i in forecast.size():
+			var font_size := Style.fit(Style.CARD_SKILL, forecast[i], 19 if i == 0 else 16, art.size.x - 6)
+			draw_string(Style.CARD_SKILL, art.position + Vector2(0, 20 + i * 20), forecast[i], HORIZONTAL_ALIGNMENT_CENTER, art.size.x, font_size, Style.SUN if i == 0 else Style.PARCHMENT)
+	elif status != "":
+		draw_rect(Rect2(art.position.x, art.end.y - 17, art.size.x, 17), Color(Style.CARD_INK, 0.88))
+		draw_string(Style.CARD_SKILL, Vector2(art.position.x, art.end.y - 4), status, HORIZONTAL_ALIGNMENT_CENTER, art.size.x, Style.fit(Style.CARD_SKILL, status, 14, art.size.x - 6), Style.SUN)
 	if key_hint != "":
 		draw_circle(Vector2(size.x / 2, -6), 15, Style.INK, true, -1.0, true)
 		draw_circle(Vector2(size.x / 2, -6), 13, Style.SUN, true, -1.0, true)

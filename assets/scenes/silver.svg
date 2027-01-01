@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="726" height="486" viewBox="0 0 242 162">
+<rect x="0" y="0" width="242" height="162" fill="#f0b98a"/>
+<circle cx="176" cy="80" r="40" fill="#fbe3b0"/>
+<path d="M0 96H242V162H0Z" fill="#4f8292"/>
+<g transform="translate(40 40) scale(0.6)">
+<path d="M-60 16A16 16 0 0 1 -44 -6A24 24 0 0 1 -4 -18A22 22 0 0 1 34 -10A15 15 0 0 1 60 16Z" fill="#f7d3ae"/>
+</g>
+<g transform="translate(214 30) scale(0.5)">
+<path d="M-60 16A16 16 0 0 1 -44 -6A24 24 0 0 1 -4 -18A22 22 0 0 1 34 -10A15 15 0 0 1 60 16Z" fill="#f7d3ae"/>
+</g>
+<path d="M88 18V112M128 6V112M164 28V112" fill="none" stroke="#4e2f38" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M66 30H110Q116 50 108 68H68Q76 50 66 30ZM102 20H154Q162 46 152 70H106Q114 46 102 20ZM148 38H182Q188 54 180 70H150Q156 54 148 38Z" fill="#2a2530"/>
+<g transform="translate(130 45) scale(.3)">
+<path d="M0 -42C30 -42 36 -16 28 4C25 12 18 12 18 18V38H-18V18C-18 12 -25 12 -28 4C-36 -16 -30 -42 0 -42Z" fill="#f6efdf"/>
+<circle cx="-13" cy="-6" r="9" fill="#2a2530"/>
+<circle cx="13" cy="-6" r="9" fill="#2a2530"/>
+</g>
+<path d="M128 4L154 10L128 16Z" fill="#a3263f"/>
+<path d="M46 84L62 92H180L204 78L190 122Q186 132 174 132H78Q66 132 60 120Z" fill="#7a4a2a"/>
+<path d="M54 102H197L194 111H57Z" fill="#d9ac52"/>
+<circle cx="88" cy="119" r="4" fill="#4e2f38"/>
+<circle cx="110" cy="119" r="4" fill="#4e2f38"/>
+<circle cx="132" cy="119" r="4" fill="#4e2f38"/>
+<circle cx="154" cy="119" r="4" fill="#4e2f38"/>
+<path d="M0 132Q5.5 126 11 132T22 132Q27.5 126 33 132T44 132Q49.5 126 55 132T66 132Q71.5 126 77 132T88 132Q93.5 126 99 132T110 132Q115.5 126 121 132T132 132Q137.5 126 143 132T154 132Q159.5 126 165 132T176 132Q181.5 126 187 132T198 132Q203.5 126 209 132T220 132Q225.5 126 231 132T242 132V162H0Z" fill="#2f6074"/>
+<path d="M0 148Q5.5 142 11 148T22 148Q27.5 142 33 148T44 148Q49.5 142 55 148T66 148Q71.5 142 77 148T88 148Q93.5 142 99 148T110 148Q115.5 142 121 148T132 148Q137.5 142 143 148T154 148Q159.5 142 165 148T176 148Q181.5 142 187 148T198 148Q203.5 142 209 148T220 148Q225.5 142 231 148T242 148V162H0Z" fill="#1d4256"/>
+</svg>
