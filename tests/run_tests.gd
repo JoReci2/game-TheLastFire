@@ -388,52 +388,32 @@ func test_levels() -> void:
 		check(Progress.level_at(case[0]), {"level": case[1], "into": case[2], "needed": case[3]}, "niveau à %d XP" % case[0])
 
 
-func test_journey() -> void:
-	var path := "user://test_parcours.json"
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
-	var p := Progress.new(path)
-	var lose := p.record_match(false, Progress.Mode.TRAINING, 0, "ombre", [], "", 0)
-	check([lose, p.journey], [Progress.XP_LOSS, 0], "une défaite laisse au même adversaire")
-	check([p.record_match(true, Progress.Mode.TRAINING, 0, "ombre", [], "", 0), p.journey], [Progress.XP_WIN + Journey.BONUS_XP, 1], "adversaire battu")
-	check(Progress.new(path).journey, 1, "parcours conservé")
-	p.restart_journey()
-	check([p.record_match(true, Progress.Mode.TRAINING, 0, "ombre", [], "", 0), p.journey], [Progress.XP_WIN, 1], "le bonus ne se gagne qu'une fois")
-	for i in Journey.STAGES.size():
-		check(Journey.my_deck(i) != Heroes.camp_of(Journey.STAGES[i].id), true, "camps opposés")
-		check(i == 0 or Journey.STAGES[i].level >= Journey.STAGES[i - 1].level, true, "de plus en plus fort")
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
-
-
-func test_challenges() -> void:
-	var m := combat(["dame"], ["pion"])
-	check(Challenges.achieved("sans_faute", m, 0), false, "défi non fini")
-	m.phase = MatchState.Phase.OVER
-	m.last_result = {"winner": 0}
-	m.players[0].hunted = Challenges.HUNT - 1
-	check(["sans_faute", "chasse", "petit_budget", ""].map(func(id: String) -> bool: return Challenges.achieved(id, m, 0)), [true, false, true, false], "défis jugés")
-	m.players[1].wins = 1
-	m.players[0].hunted = Challenges.HUNT
-	check([Challenges.achieved("sans_faute", m, 0), Challenges.achieved("chasse", m, 0), Challenges.achieved("chasse", m, 1)], [false, true, false], "défis jugés à la fin")
-
-
 func test_statistics() -> void:
 	var path := "user://test_stats.json"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	var p := Progress.new(path)
 	var used: Array[String] = ["tour", "dame", "tour"]
-	check(p.record_match(true, Progress.Mode.TRAINING, AiPlayer.Level.HARD, "ombre", used, "maitre"), 250, "victoire difficile et premier défi")
-	check(p.record_match(true, Progress.Mode.TRAINING, AiPlayer.Level.HARD, "ombre", used, "maitre"), 150, "le bonus d'un défi ne se gagne qu'une fois")
+	check(p.record_match(true, Progress.Mode.TRAINING, AiPlayer.Level.HARD, "ombre", used), 150, "victoire difficile")
+	p.record_match(true, Progress.Mode.TRAINING, AiPlayer.Level.HARD, "ombre", used)
 	p.record_match(false, Progress.Mode.TRAINING, 0, "alliance")
 	p.set_manner(AiPlayer.Manner.THRIFTY)
 	p.set_fullscreen(true)
 	var again := Progress.new(path)
 	check([again.by_deck, again.pieces, again.favourites(1)], [{"alliance": [1, 0], "ombre": [2, 2]}, {"tour": 4, "dame": 2}, ["tour"]], "statistiques conservées")
-	check([again.challenges, again.manner, again.fullscreen], [["maitre"] as Array[String], AiPlayer.Manner.THRIFTY, true], "défis et réglages conservés")
+	check([again.manner, again.fullscreen], [AiPlayer.Manner.THRIFTY, true], "réglages conservés")
 	var file := FileAccess.open(path, FileAccess.WRITE)
-	file.store_string('{"manner": 99, "challenges": [3, "inconnu"], "by_deck": {"ombre": "x"}, "pieces": {"zzz": 4}, "fullscreen": 1}')
+	file.store_string('{"manner": 99, "by_deck": {"ombre": "x"}, "pieces": {"zzz": 4}, "fullscreen": 1}')
 	file.close()
 	again = Progress.new(path)
-	check([again.manner, again.challenges.size(), again.by_deck.ombre, again.pieces, again.fullscreen], [AiPlayer.STYLES.size() - 1, 0, [0, 0], {}, false], "fichier abîmé toléré")
+	check([again.manner, again.by_deck.ombre, again.pieces, again.fullscreen], [AiPlayer.STYLES.size() - 1, [0, 0], {}, false], "fichier abîmé toléré")
+	# Une sauvegarde d'avant la 0.24, avec défis et parcours, garde son expérience et ses statistiques.
+	file = FileAccess.open(path, FileAccess.WRITE)
+	file.store_string('{"version": 11, "played": 9, "won": 5, "xp": 1234, "challenges": ["maitre"], "journey": 3, "journey_best": 4, "by_deck": {"alliance": [4, 2], "ombre": [5, 3]}, "pieces": {"dame": 7}}')
+	file.close()
+	again = Progress.new(path)
+	again.save()
+	again = Progress.new(path)
+	check([again.played, again.won, again.xp, again.by_deck, again.pieces], [9, 5, 1234, {"alliance": [4, 2], "ombre": [5, 3]}, {"dame": 7}], "ancienne sauvegarde reprise")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
 

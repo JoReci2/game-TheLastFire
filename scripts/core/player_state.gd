@@ -20,7 +20,6 @@ var passed := false
 var spent := 0                 ## braises dépensées cette manche
 var kills := 0                 ## pièces adverses éliminées dans la manche
 var fallen: Array[String] = []    ## ses pièces éliminées dans la manche
-var hunted := 0                ## pièces adverses éliminées dans le match
 
 
 ## Copie de ce qui sert à finir la manche en cours.

@@ -57,14 +57,11 @@ var last_side := -1
 var elapsed := 0.0              ## durée du match avec chrono
 var grace := 0.0                ## annonce en cours : le chrono attend
 var guided := false             ## match guidé, avec les conseils de Coach
-var challenge := ""             ## défi en cours, ou ""
-var stage := -1                 ## étape du parcours en cours, ou -1
 var by_key := false             ## le joueur se sert du clavier : les cibles montrent leur touche
 var targets: Array[Callable] = []  ## cibles possibles, dans l'ordre des touches 1 à 9
 var manner := 0                 ## style de l'adversaire
 var used: Array[String] = []    ## pièces jouées par le joueur dans le match
 var swap_slot := -1             ## carte gardée que le joueur veut échanger
-var won_challenge := ""          ## défi réussi par le match qui vient de finir
 var overlay := ""               ## fenêtre ouverte en combat : "journal", "captures" ou ""
 var primary: Button             ## bouton principal de l'écran, activé par Entrée
 
@@ -204,17 +201,11 @@ func _run_steps(delta: float) -> void:
 
 # --- Déroulé -----------------------------------------------------------------
 
-func start_match(with_clock: bool, for_challenge := "") -> void:
+func start_match(with_clock: bool) -> void:
 	timed = with_clock
 	guided = false
-	stage = -1
-	challenge = for_challenge
 	# Le camp est tiré au sort à chaque match.
 	_new_match(CardDB.DECKS.keys().pick_random())
-	if challenge == "dos_au_mur":
-		game.players[FOE].wins = MatchState.WINS_NEEDED - 1
-		for p in game.players:
-			p.embers = Challenges.COMEBACK_EMBERS
 	show_ban(true)
 
 
@@ -222,8 +213,6 @@ func start_match(with_clock: bool, for_challenge := "") -> void:
 func start_guided() -> void:
 	timed = false
 	guided = true
-	stage = -1
-	challenge = ""
 	_new_match(CardDB.ALLIANCE)
 	game.starter = ME
 	game.ban(ME, "")
@@ -231,30 +220,14 @@ func start_guided() -> void:
 	_begin_buy()
 
 
-## Un match du parcours, contre l'adversaire de cette étape.
-func start_stage(index: int) -> void:
-	timed = progress.timed
-	guided = false
-	challenge = ""
-	stage = index
-	_new_match(Journey.my_deck(index))
-	show_ban(true)
-
-
 func difficulty() -> AiPlayer.Level:
-	if stage >= 0:
-		return Journey.STAGES[stage].level
-	if guided:
-		return AiPlayer.Level.EASY
-	return AiPlayer.Level.HARD if challenge == "maitre" else progress.level
+	return AiPlayer.Level.EASY if guided else progress.level
 
 
 func _new_match(mine: String) -> void:
 	game = MatchState.new(-1, [mine, CardDB.other_deck(mine)])
 	manner = 0 if guided else progress.manner
-	if stage >= 0:
-		manner = Journey.STAGES[stage].manner
-	elif manner == Progress.ANY_MANNER:
+	if manner == Progress.ANY_MANNER:
 		manner = randi() % AiPlayer.STYLES.size()
 	ai = AiPlayer.new(FOE, -1, difficulty(), manner)
 	used = []
@@ -262,9 +235,6 @@ func _new_match(mine: String) -> void:
 	clocks = [MatchState.COMBAT_SECONDS, MatchState.COMBAT_SECONDS]
 	looks = [progress.look, _foe_look(CardDB.other_deck(mine))]
 	gears = [progress.gear, Rewards.random_gear(progress.player_level())]
-	if stage >= 0:  # il porte le logo de son héros, aux couleurs de son camp
-		looks[FOE] = Journey.STAGES[stage].id
-		gears[FOE] = {"title": "", "frame": "", "back": gears[FOE].back, "color": ""}
 	ban = ""
 	ban_left = MatchState.BAN_SECONDS
 	steps = []
@@ -320,8 +290,6 @@ func _refusal(index: int) -> String:
 	var p := game.players[ME]
 	if index in picks:
 		return ""
-	if challenge == "petit_budget" and CardDB.cost(p.offer[index]) > Challenges.MAX_COST:
-		return "Défi"
 	if p.kept.size() + picks.size() >= MatchState.HAND_SIZE:
 		return "Main pleine"
 	return "Trop chère" if not game.can_buy(ME, picks + [index]) else ""
@@ -363,7 +331,7 @@ func select_card(index: int) -> void:
 
 
 func play_selected(row: int) -> void:
-	if selected < 0 or busy() or (challenge == "premiere_ligne" and row == MatchState.BACK):
+	if selected < 0 or busy():
 		return
 	_do_play(ME, selected, row)
 
@@ -442,13 +410,10 @@ func _foe_plays() -> void:
 
 
 func _after_action() -> void:
-	won_challenge = ""
 	foe_wait = AIM_DELAY if game.attacker != 0 else FOE_DELAY
 	auto_left = MatchState.RESULT_SECONDS  # l'animation de fin est comprise : le match reste sous 10 minutes
 	if game.phase == MatchState.Phase.OVER:
-		if Challenges.achieved(challenge, game, ME):
-			won_challenge = challenge
-		xp_gain = progress.record_match(game.last_result.winner == ME, mode, difficulty(), game.players[ME].deck_id, used, won_challenge, stage)
+		xp_gain = progress.record_match(game.last_result.winner == ME, mode, difficulty(), game.players[ME].deck_id, used)
 
 
 func next_round() -> void:
@@ -702,8 +667,6 @@ func _bar(side: int, pos: Vector2, details: String, color: Color) -> void:
 
 
 func _foe_name() -> String:
-	if stage >= 0:
-		return Heroes.title(Journey.STAGES[stage].id)
 	return "Ordi" if manner == 0 else "Ordi " + AiPlayer.STYLES[manner].name.to_lower()
 
 
@@ -773,8 +736,7 @@ func show_play() -> void:
 	_label("Victoire : +%d XP. Défaite : +%d XP.\nMatchs gagnés : %d sur %d\n%s" % [Progress.win_xp(progress.level), Progress.XP_LOSS,
 		progress.won, progress.played, _next_reward()], Vector2(520, 538), 15)
 	_button("Retour", Rect2(72, 648, 150, 56), show_menu)
-	_button("Défis", Rect2(240, 648, 140, 56), show_challenges)
-	_button("Parcours", Rect2(398, 648, 172, 56), show_journey)
+	_button("Statistiques", Rect2(240, 648, 200, 56), show_statistics)
 	_button("Lancer le match", Rect2(590, 640, 310, 66), func() -> void: start_match(progress.timed), true)
 
 
@@ -783,67 +745,29 @@ func _choose_manner(id: int) -> void:
 	show_play()
 
 
-## Les huit adversaires du parcours : battus, à affronter ou à venir.
-func show_journey() -> void:
-	game = null
+## Les statistiques du joueur : ses résultats et ses pièces préférées.
+func show_statistics() -> void:
 	_new_screen(Backdrop.create(Backdrop.Mode.ONE, CardDB.ALLIANCE))
 	ink = Style.INK
-	_label("Parcours", Vector2(60, 28), 48)
-	_label("Huit adversaires, de plus en plus forts. Après une défaite, vous affrontez le même. La première victoire contre chacun rapporte %d XP de plus, et %d contre le dernier." % [
-		Journey.BONUS_XP, Journey.LAST_BONUS_XP], Vector2(330, 34), 16, ink, 760)
-	for i in Journey.STAGES.size():
-		var foe := Journey.STAGES[i]
-		var at := Vector2(60 + (i % 4) * 294, 108 + (i / 4) * 264)
-		_panel(Rect2(at, Vector2(278, 248)))
-		var face := _logo(foe.id, Rect2(at + Vector2(89, 14), Vector2(100, 100)))
-		var lines := [_label("%d. %s" % [i + 1, Heroes.title(foe.id)], at + Vector2(0, 116), 23, Style.INK, 278),
-			_label("%s, %s" % [AiPlayer.LEVELS[foe.level].name, AiPlayer.STYLES[foe.manner].name.to_lower()], at + Vector2(0, 150), 17, Style.INK, 278)]
-		if i == progress.journey:
-			_button("Affronter", Rect2(at + Vector2(44, 184), Vector2(190, 50)), start_stage.bind(i), true)
-		else:
-			var beaten := i < progress.journey
-			lines.append(_label("Battu" if beaten else "À venir", at + Vector2(0, 192), 22, CardView.UP.darkened(0.25) if beaten else Color(Style.INK, 0.55), 278))
-			face.modulate.a = 1.0 if beaten else 0.45
-		for line: Label in lines:
-			line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_button("Retour", Rect2(72, 648, 220, 56), show_play, progress.journey == Journey.STAGES.size())
-	if progress.journey == Journey.STAGES.size():
-		_label("Parcours terminé !", Vector2(330, 654), 28)
-	if progress.journey > 0:
-		_button("Recommencer", Rect2(1000, 648, 220, 56), func() -> void:
-			progress.restart_journey()
-			show_journey())
-
-
-## Les défis et les statistiques du joueur.
-func show_challenges() -> void:
-	_new_screen(Backdrop.create(Backdrop.Mode.ONE, CardDB.ALLIANCE))
-	ink = Style.INK
-	_label("Défis", Vector2(60, 28), 48)
-	_label("Un défi réussi rapporte %d XP de plus, une seule fois. Il se joue à la difficulté choisie dans Jouer (%s)." % [
-		Challenges.BONUS_XP, AiPlayer.LEVELS[progress.level].name], Vector2(230, 40), 16, ink, 640)
-	for i in Challenges.ALL.size():
-		var item := Challenges.ALL[i]
-		var at := Vector2(60 + (i % 3) * 392, 106 + (i / 3) * 192)
-		_panel(Rect2(at, Vector2(376, 176)))
-		_label(item.name, at + Vector2(20, 8), 25, Style.INK)
-		_label(item.text, at + Vector2(20, 46), 17, Style.INK, 336)
-		_button("Relever", Rect2(at + Vector2(20, 114), Vector2(150, 46)), start_match.bind(progress.timed, item.id))
-		if item.id in progress.challenges:
-			_label("Réussi", at + Vector2(200, 120), 24, CardView.UP.darkened(0.25))
-	_panel(Rect2(60, 494, 1160, 136))
-	_label("Statistiques", Vector2(82, 500), 25, Style.INK)
-	var lines: Array[String] = ["Matchs gagnés : %d sur %d" % [progress.won, progress.played]]
+	_label("Statistiques", Vector2(60, 28), 48)
+	var results := {"Matchs gagnés": [progress.played, progress.won]}
 	for deck: String in CardDB.DECKS:
-		lines.append("Avec %s : %d sur %d" % [_deck_name(deck), progress.by_deck[deck][1], progress.by_deck[deck][0]])
-	_label("\n".join(lines), Vector2(82, 540), 17, Style.INK)
-	_label("Vos pièces les plus jouées", Vector2(520, 500), 25, Style.INK)
-	var best := progress.favourites(5)
+		results["Avec " + _deck_name(deck)] = progress.by_deck[deck]
+	for i in results.size():
+		var tally: Array = results.values()[i]
+		var at := Vector2(60 + i * 392, 116)
+		_panel(Rect2(at, Vector2(376, 190)))
+		_label(results.keys()[i], at + Vector2(24, 14), 25, Style.INK)
+		_label("%d sur %d" % [tally[1], tally[0]], at + Vector2(24, 56), 48, Style.INK)
+		_label("Aucun match terminé" if tally[0] == 0 else "%d %% de victoires" % roundi(100.0 * tally[1] / tally[0]), at + Vector2(24, 136), 18, Style.INK)
+	_panel(Rect2(60, 326, 1160, 290))
+	_label("Vos pièces les plus jouées", Vector2(84, 340), 25, Style.INK)
+	var best := progress.favourites(CardDB.CARDS.size())
 	if best.is_empty():
-		_label("Elles apparaîtront après votre prochain match.", Vector2(520, 544), 17, Style.INK)
+		_label("Elles apparaîtront après votre prochain match.", Vector2(84, 390), 18, Style.INK)
 	for i in best.size():
-		var card := CardView.create(best[i], CardDB.ALLIANCE, true, 1.0, Vector2(118, 76))
-		card.position = Vector2(526 + i * 138, 542)
+		var card := CardView.create(best[i], CardDB.ALLIANCE, true, 1.0, Vector2(170, 180))
+		card.position = Vector2(88 + i * 187, 396)
 		card.status = "%d fois" % progress.pieces[best[i]]
 		screen.add_child(card)
 	_button("Retour", Rect2(72, 648, 220, 56), show_play, true)
@@ -1380,7 +1304,6 @@ func show_combat(entering := false) -> void:
 			row.target = side == ME and selected >= 0
 			if row.target:
 				row.hint = _row_hint(game.players[ME].hand[selected].id, line)
-				row.target = row.hint != ""
 			row.clicked.connect(play_selected.bind(line))
 			screen.add_child(row)
 			var units: Array[CardView] = []
@@ -1531,11 +1454,9 @@ func _show_overlay() -> void:
 			panel.add_child(card)
 
 
-## Ce qu'une ligne apporte à la pièce choisie, ou "" si elle est interdite par le défi.
+## Ce qu'une ligne apporte à la pièce choisie.
 func _row_hint(id: String, row: int) -> String:
 	if row == MatchState.BACK:
-		if challenge == "premiere_ligne":
-			return ""
 		return "Attaque sans riposte" if id == CardDB.BISHOP else "Abri"
 	return {CardDB.QUEEN: "Deux attaques", CardDB.ROOK: "Attaque et rempart", CardDB.KING: "Attaque, mais exposé"}.get(id, "Attaque")
 
@@ -1638,11 +1559,7 @@ func _show_result() -> void:
 		lines += "\nÉgalité : la manche va au moins dépensier, puis au premier à avoir passé."
 	if over:
 		lines += "\nLa dernière flamme est à vous." if won else "\nLa dernière flamme vous échappe."
-		if challenge != "":
-			lines += "\nDéfi « %s » : %s." % [Challenges.find(challenge).name, "réussi" if won_challenge != "" else "manqué"]
-		elif stage >= 0:
-			lines += "\nParcours, adversaires battus : %d sur %d." % [progress.journey, Journey.STAGES.size()]
-		elif not won and progress.level > AiPlayer.Level.EASY:
+		if not won and progress.level > AiPlayer.Level.EASY:
 			lines += "\nTrop difficile ? Vous pouvez baisser la difficulté dans le menu Jouer."
 	else:
 		lines += "\n%s : +%d braises" % ["Victoire" if won else "Défaite", income.base]
@@ -1661,13 +1578,7 @@ func _show_result() -> void:
 		screen.add_child(FrameView.create({"title": gears[result.winner].title, "frame": ""}, Rect2(866, 120, 300, 310)))
 		if xp_gain > 0:
 			_show_xp(panel.position.y + panel.size.y + 14)
-		var again := start_match.bind(progress.timed, challenge)
-		var label := "Rejouer"
-		if stage >= 0:
-			var finished := progress.journey == Journey.STAGES.size()
-			label = "Voir le parcours" if finished else ("Adversaire suivant" if won else "Réessayer")
-			again = show_journey if finished else start_stage.bind(progress.journey)
-		_button(label, Rect2(70, 616, 260, 64), again, true)
+		_button("Rejouer", Rect2(70, 616, 260, 64), start_match.bind(progress.timed), true)
 		_button("Menu", Rect2(346, 624, 160, 50), show_menu)
 	else:
 		_button("Manche suivante", Rect2(70, 616, 290, 64), next_round, true)
