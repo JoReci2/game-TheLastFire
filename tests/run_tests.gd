@@ -264,6 +264,7 @@ func test_rewards() -> void:
 	check(Rewards.COLORS.map(func(r: Dictionary) -> String: return r.id), RewardArt.LOGO_COLORS.keys(), "teinte de chaque couleur")
 	for id: String in CardDB.CARDS:
 		check(ResourceLoader.exists("res://assets/logos/%s.svg" % id), true, "logo de " + id)
+		check(ResourceLoader.exists("res://assets/scenes/%s.svg" % id), true, "scène de " + id)
 	check(Rewards.random_gear(1).keys(), Rewards.KINDS.keys(), "l'ordinateur porte les mêmes récompenses")
 
 

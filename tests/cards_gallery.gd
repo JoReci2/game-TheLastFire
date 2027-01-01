@@ -7,11 +7,12 @@ func _initialize() -> void:
 	var small := []
 	for id: String in CardDB.CARDS:
 		var card := CardDB.get_card(id)
-		var hand := CardView.fit_effect(card, CardView.FULL.x - 16, 112, 16, 12)
-		var buy := CardView.fit_effect(card, 295 - 109 - 8, 156 - 36, 20, 12)
-		var ban := CardView.fit_effect(card, 238 - 63 - 8, 121 - 27, 16, 12)
-		var sheet := CardView.fit_effect(card, 268, 122, 21, 14)
-		if hand.height > 112 or buy.height > 120 or ban.height > 94 or sheet.height > 122:
+		var hand := CardView.fit_effect(card, CardView.HAND_TEXT.x, CardView.HAND_TEXT.y, 15, 11)
+		var buy := CardView.fit_wide(card, Vector2(295, 156))
+		var ban := CardView.fit_wide(card, Vector2(238, 121))
+		var sheet := CardView.fit_effect(card, CardSheet.TEXT.x, CardSheet.TEXT.y, 22, 14)
+		if hand.height > CardView.HAND_TEXT.y or buy.height > CardView.wide_text(Vector2(295, 156)).size.y \
+				or ban.height > CardView.wide_text(Vector2(238, 121)).size.y or sheet.height > CardSheet.TEXT.y:
 			printerr("Texte trop long : ", id)
 			quit(1)
 			return
@@ -27,7 +28,6 @@ func _initialize() -> void:
 			var ids := CardDB.deck_cards(deck)
 			for i in 16:
 				var card := CardView.create(ids[i])
-				card.show_cost = false
 				card.position = Vector2(16 + (i % 8) * 157, 20 + (i / 8) * 220)
 				page.add_child(card)
 			for i in 20:

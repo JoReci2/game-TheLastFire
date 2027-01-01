@@ -15,6 +15,14 @@ const BODY := preload("res://assets/fonts/MPLUSRounded1c-Bold.ttf")
 const TITLE := preload("res://assets/fonts/Kanit-ExtraBoldItalic.ttf")
 const JAPANESE := preload("res://assets/fonts/DelaGothicOne-Regular.ttf")
 
+## Les cartes ont leurs propres couleurs et polices : parchemin, encre et or.
+const PARCHMENT := Color("f6efdf")
+const CARD_INK := Color("2a2530")
+const GOLD := Color("d9ac52")
+static var CARD_TITLE := _lining(preload("res://assets/fonts/Alegreya-ExtraBold.ttf"))
+static var CARD_SKILL := _lining(preload("res://assets/fonts/AlegreyaSans-ExtraBold.ttf"))
+static var CARD_TEXT := _lining(preload("res://assets/fonts/AlegreyaSans-Medium.ttf"))
+
 ## Le héros dont le logo représente chaque camp.
 const LEADERS := {"alliance": "arthur", "ombre": "dracula"}
 
@@ -27,6 +35,19 @@ static func accent_dark(deck: String) -> Color:
 	return Color("1379e6") if deck == CardDB.ALLIANCE else Color("c4104c")
 
 
+## Couleur d'un camp sur les cartes.
+static func card_color(dark: bool) -> Color:
+	return Color("7a2036") if dark else Color("234a73")
+
+
+## Chiffres de même hauteur que les capitales : ceux d'Alegreya descendent sous la ligne.
+static func _lining(font: Font) -> FontVariation:
+	var f := FontVariation.new()
+	f.base_font = font
+	f.opentype_features = {TextServerManager.get_primary_interface().name_to_tag("lnum"): 1}
+	return f
+
+
 ## Couleur du texte posé directement sur le décor d'un camp.
 static func text_on(deck: String) -> Color:
 	return INK if deck == CardDB.ALLIANCE else PAPER
@@ -34,6 +55,17 @@ static func text_on(deck: String) -> Color:
 
 static func logo(id: String) -> Texture2D:
 	return load("res://assets/logos/%s.svg" % id)
+
+
+static func scene(id: String) -> Texture2D:
+	return load("res://assets/scenes/%s.svg" % id)
+
+
+## Une image qui remplit toute la zone, recadrée au centre si les proportions diffèrent.
+static func draw_cover(on: CanvasItem, texture: Texture2D, rect: Rect2, shade := Color.WHITE) -> void:
+	var full := texture.get_size()
+	var part := rect.size / maxf(rect.size.x / full.x, rect.size.y / full.y)
+	on.draw_texture_rect_region(texture, rect, Rect2((full - part) / 2, part), shade)
 
 
 ## Un logo au milieu d'une zone, sur la couleur unie de son camp.

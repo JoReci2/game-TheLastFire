@@ -77,11 +77,15 @@ lancement, macOS la bloque. Il faut alors l'autoriser dans Réglages Système > 
 - `assets/` : logos, sons et polices sous licence libre OFL.
 - `scripts/ui/sound.gd` : bruitages et musique. Les sons de `assets/sons/` sont calculés par `python3 art/sons/composer.py [noms]`
   (avec numpy et ffmpeg), donc sans licence à suivre.
-- `assets/logos/` : un logo SVG par héros, nommé comme sa carte. Une seule couleur (blanc), sans contour ; ce qui est noir dans un masque est un trou,
+- `assets/scenes/` : l'illustration de chaque carte, un SVG de 242 × 162 en aplats de couleur, nommé comme sa carte. Pour en changer une, il suffit de
+  remplacer son fichier, avec le sujet au centre : les listes n'en montrent que le milieu.
+- `assets/logos/` : les logos que les joueurs choisissent comme apparence, un logo SVG par héros, nommé comme sa carte. Une seule couleur (blanc), sans contour ; ce qui est noir dans un masque est un trou,
   où se voit la couleur du camp. Pour en changer un, il suffit de modifier ou de remplacer son fichier (repère de 100 × 100). Pour un nouveau logo, cocher
   Mipmaps > Generate dans l'onglet Importer de Godot.
 
 ## Charte graphique
 
 Bleu ciel pour l'Alliance, rose vif et nuit violette pour l'Ombre, jaune pour ce que le joueur peut faire.
-Titres et chiffres en Kanit italique, textes en M PLUS Rounded, mots japonais en décor en Dela Gothic One.
+Les cartes ont leur propre style, heroic fantasy épuré (`card_view.gd`) : parchemin, filet doré, bande bleu nuit pour l'Alliance ou bordeaux pour l'Ombre,
+noms et chiffres en Alegreya, effets en Alegreya Sans.
+Ailleurs, titres et chiffres en Kanit italique, textes en M PLUS Rounded, mots japonais en décor en Dela Gothic One.
