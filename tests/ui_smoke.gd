@@ -162,7 +162,7 @@ func run_extras() -> bool:
 	await key(KEY_ENTER)
 	main.game.players[0].hand.assign([{"id": "dame"}, {"id": "fou"}, {"id": "pion"}])
 	main.game.players[1].hand.assign([{"id": "pion"}])
-	for id: String in ["pion", "cavalier", "roi"]:
+	for id: String in ["pion", "fou", "roi"]:
 		main.game.boards[1].append({"uid": main.game._uid(), "id": id, "row": 0})
 	main.show_combat()
 	await key(KEY_1)
@@ -174,7 +174,7 @@ func run_extras() -> bool:
 	if not expect(hints == ["1", "2", "3"], "les cibles montrent leur touche : %s" % [hints]):
 		return false
 	await key(KEY_2)
-	if not expect(main.game.players[1].fallen == (["cavalier"] as Array[String]) and main.game.strikes == 1, "2 attaque la deuxième cible"):
+	if not expect(main.game.players[1].fallen == (["fou"] as Array[String]) and main.game.strikes == 1, "2 attaque la deuxième cible"):
 		return false
 	while main.busy():
 		await wait(1)

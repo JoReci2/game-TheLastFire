@@ -6,7 +6,7 @@ L'Alliance (pièces blanches) et l'Ombre (pièces noires) ont la même armée : 
 | Pièce | Coût | Force | Pouvoir |
 | --- | --- | --- | --- |
 | Roi | 4 | 6 | +2 aux autres pièces de son camp. S'il tombe, la manche est perdue (échec et mat) |
-| Dame | 5 | 7 | Attaque deux fois |
+| Dame | 5 | 6 | Attaque deux fois |
 | Tour | 3 | 5 | À l'avant, l'ennemi doit l'attaquer en premier |
 | Fou | 2 | 4 | Posé à l'arrière, il attaque quand même, sans riposte |
 | Cavalier | 2 | 5 | Saute l'avant ennemi et peut attaquer l'arrière |
